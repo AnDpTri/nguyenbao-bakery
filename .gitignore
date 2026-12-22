@@ -1,0 +1,19 @@
+.gradle/
+.kotlin/
+build/
+app/build/
+local.properties
+*.iml
+.idea/
+# Cấu hình Firebase của từng người, không đưa lên Git công khai
+app/google-services.json
+
+# Firebase CLI
+.firebase/
+firebase-debug.log
+firestore-debug.log
+# Mô hình 3D bản gốc (101 MB) phục vụ Hosting: giữ trên máy, deploy bằng Firebase CLI, không đưa vào git
+firebase/hosting/public/models/
+# File build/phát hành
+*.apk
+*.aab

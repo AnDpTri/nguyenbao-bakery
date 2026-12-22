@@ -1,0 +1,189 @@
+package vn.nguyenbao.bakery.ui.admin
+
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import vn.nguyenbao.bakery.domain.model.DeliveryMethod
+import vn.nguyenbao.bakery.domain.model.Order
+import vn.nguyenbao.bakery.domain.model.OrderStatus
+import vn.nguyenbao.bakery.domain.model.vnd
+import vn.nguyenbao.bakery.domain.repository.OrderRepository
+import vn.nguyenbao.bakery.ui.common.UiMessages
+import vn.nguyenbao.bakery.ui.common.appViewModel
+import vn.nguyenbao.bakery.ui.components.BakeryCard
+import vn.nguyenbao.bakery.ui.components.BakeryTextField
+import vn.nguyenbao.bakery.ui.components.Chip
+import vn.nguyenbao.bakery.ui.components.ChipFlow
+import vn.nguyenbao.bakery.ui.components.Divider
+import vn.nguyenbao.bakery.ui.components.EmptyState
+import vn.nguyenbao.bakery.ui.components.Ico
+import vn.nguyenbao.bakery.ui.components.KeyValue
+import vn.nguyenbao.bakery.ui.components.OutlineButton
+import vn.nguyenbao.bakery.ui.components.Price
+import vn.nguyenbao.bakery.ui.components.PrimaryButton
+import vn.nguyenbao.bakery.ui.components.StatusBadge
+import vn.nguyenbao.bakery.ui.components.Thumb
+import vn.nguyenbao.bakery.ui.theme.Bakery
+import vn.nguyenbao.bakery.util.TimeUtil
+
+@Composable
+fun AdminOrdersScreen(initialTab: Int, contentPadding: PaddingValues, onMessage: (String) -> Unit) {
+    val vm = appViewModel { AdminOrdersViewModel(it.orders) }
+    val all by vm.all.collectAsStateWithLifecycle()
+    val c = Bakery.colors
+    LaunchedEffect(initialTab) { vm.tab = initialTab }
+    LaunchedEffect(Unit) { vm.messages.flow.collect(onMessage) }
+
+    val shown = all.filter { AdminOrdersViewModel.inTab(it, vm.tab) }
+        .let { l -> if (vm.tab == 3) l else l.sortedBy { it.receiveAt } }
+
+    Column(Modifier.fillMaxSize().background(c.background)) {
+        AdminHeader("Đơn hàng & báo giá", "${all.count { it.status.isActive }} đơn đang xử lý")
+        ChipFlowPadded {
+            AdminOrdersViewModel.tabs.forEachIndexed { i, t ->
+                Chip("$t (${all.count { AdminOrdersViewModel.inTab(it, i) }})", vm.tab == i, { vm.tab = i })
+            }
+        }
+        if (shown.isEmpty()) { EmptyState(Ico.Receipt, "Không có đơn trong mục này"); return }
+        LazyColumn(contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = contentPadding.calculateBottomPadding() + 16.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            items(shown, key = { it.id }) { o -> AdminOrderCard(o, vm) }
+        }
+    }
+    vm.rejecting?.let { o -> RejectDialog(o, onDismiss = { vm.rejecting = null }, onConfirm = { vm.reject(o, it) }) }
+}
+
+@Composable
+private fun ChipFlowPadded(content: @Composable () -> Unit) {
+    // Một hàng cuộn ngang để danh sách đơn có nhiều chỗ hơn
+    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 12.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)) { content() }
+}
+
+@Composable
+private fun AdminOrderCard(o: Order, vm: AdminOrdersViewModel) {
+    val c = Bakery.colors
+    val busy = vm.busy == o.id
+    BakeryCard {
+        Row(verticalAlignment = Alignment.Top) {
+            Thumb(o.imageKey, 52.dp, o.custom?.referenceImageUrl.orEmpty())
+            Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
+                Text("#${o.id}", style = Bakery.type.title, maxLines = 1)
+                // Số điện thoại dùng khoảng trắng không ngắt để không bị xuống dòng giữa số
+                Text(o.customerName + if (o.customerPhone.isNotBlank()) " · " + o.customerPhone.replace(' ', '\u00A0') else "", style = Bakery.type.body, color = c.text)
+                Text("Nhận ${TimeUtil.receiveLabel(o.receiveAt)} · ${o.delivery.label}", style = Bakery.type.muted, color = c.muted)
+            }
+            Column(horizontalAlignment = Alignment.End) {
+                StatusBadge(o.status, o.isCustom)
+                val step = when (o.status) {
+                    OrderStatus.WAITING, OrderStatus.QUOTED -> vn.nguyenbao.bakery.R.drawable.step_note
+                    OrderStatus.IN_PROGRESS -> vn.nguyenbao.bakery.R.drawable.step_piping
+                    OrderStatus.READY -> vn.nguyenbao.bakery.R.drawable.step_box
+                    OrderStatus.DONE -> vn.nguyenbao.bakery.R.drawable.step_candle
+                    OrderStatus.CANCELLED -> null
+                }
+                if (step != null) Image(painterResource(step), null,
+                    Modifier.padding(top = 6.dp).size(26.dp))
+            }
+        }
+        Text(o.summary, style = Bakery.type.body.copy(fontSize = 13.5.sp), modifier = Modifier.padding(top = 10.dp))
+        o.custom?.let { s ->
+            Text("Nhân ${s.filling} · Chữ “${s.cakeText}” · Ngân sách ${s.budget}", style = Bakery.type.muted, color = c.muted, modifier = Modifier.padding(top = 2.dp))
+            if (s.referenceImageUrl.isNotBlank()) Text("Có ảnh mẫu đính kèm", style = Bakery.type.muted, color = c.accentInk)
+        }
+        if (o.note.isNotBlank()) Text("Ghi chú: ${o.note}", style = Bakery.type.muted, color = c.text, modifier = Modifier.padding(top = 4.dp))
+        if (o.delivery == DeliveryMethod.SHIP && o.address.isNotBlank())
+            Text("Giao: ${o.address}", style = Bakery.type.muted, color = c.text, modifier = Modifier.padding(top = 2.dp))
+        Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(if (o.total > 0) "${o.payment.label}" else "Chưa báo giá", style = Bakery.type.muted, color = c.muted, modifier = Modifier.weight(1f))
+            if (o.total > 0) Price(o.total)
+        }
+
+        when {
+            o.isCustom && (o.status == OrderStatus.WAITING || o.status == OrderStatus.QUOTED) -> {
+                Divider(Modifier.padding(vertical = 12.dp))
+                if (o.status == OrderStatus.QUOTED) Text("Đã báo ${o.total.vnd()}, chờ khách trả lời. Cần sửa thì gửi giá khác:",
+                    style = Bakery.type.muted, color = c.accentInk, modifier = Modifier.padding(bottom = 8.dp))
+                BakeryTextField(vm.quoteDrafts[o.id] ?: if (o.total > 0) o.total.toString() else "", { vm.quoteDrafts[o.id] = it.filter(Char::isDigit).take(9) },
+                    label = "Giá báo (đồng)", placeholder = "Ví dụ: 520000", keyboardType = KeyboardType.Number)
+                BakeryTextField(vm.quoteNotes[o.id] ?: o.quoteNote, { vm.quoteNotes[o.id] = it }, placeholder = "Lời nhắn cho khách (không bắt buộc)", maxLength = 200)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlineButton("Từ chối", { vm.rejecting = o }, Modifier.weight(1f), small = true, enabled = !busy)
+                    PrimaryButton("Gửi báo giá", { vm.sendQuote(o) }, Modifier.weight(1f), small = true, loading = busy)
+                }
+            }
+            o.status == OrderStatus.WAITING -> ActionRow(busy, "Từ chối", { vm.rejecting = o }, "Xác nhận đơn") { vm.advance(o) }
+            o.status == OrderStatus.IN_PROGRESS -> ActionRow(busy, null, {}, "Báo làm xong") { vm.advance(o) }
+            o.status == OrderStatus.READY -> ActionRow(busy, null, {}, "Hoàn tất đơn") { vm.advance(o) }
+            o.status == OrderStatus.CANCELLED && o.quoteNote.isNotBlank() ->
+                Text("Lý do: ${o.quoteNote}", style = Bakery.type.muted, color = c.bad, modifier = Modifier.padding(top = 6.dp))
+        }
+        if (o.lines.isNotEmpty() && o.status.isActive) {
+            Column(Modifier.padding(top = 10.dp).clip(RoundedCornerShape(10.dp)).background(c.background).padding(10.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                o.lines.forEach { l -> KeyValue("${l.name} · ${l.option}" + if (l.cakeText.isNotBlank()) " · “${l.cakeText}”" else "", "×${l.quantity}") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ActionRow(busy: Boolean, secondary: String?, onSecondary: () -> Unit, primary: String, onPrimary: () -> Unit) {
+    Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (secondary != null) OutlineButton(secondary, onSecondary, Modifier.weight(1f), small = true, enabled = !busy)
+        PrimaryButton(primary, onPrimary, Modifier.weight(1f), small = true, loading = busy)
+    }
+}
+
+@Composable
+private fun RejectDialog(o: Order, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
+    var reason by androidx.compose.runtime.remember { mutableStateOf("") }
+    val c = Bakery.colors
+    AlertDialog(
+        onDismissRequest = onDismiss, containerColor = c.surface,
+        title = { Text("Từ chối đơn #${o.id}?", style = Bakery.type.h2) },
+        text = {
+            Column {
+                Text("Khách sẽ thấy đơn bị hủy kèm lý do.", style = Bakery.type.body, color = c.muted)
+                BakeryTextField(reason, { reason = it }, Modifier.padding(top = 10.dp), placeholder = "Ví dụ: Tiệm đã kín lịch ngày này", maxLength = 150)
+            }
+        },
+        confirmButton = { TextButton({ onConfirm(reason) }) { Text("Từ chối đơn", color = c.bad, style = Bakery.type.label) } },
+        dismissButton = { TextButton(onDismiss) { Text("Đóng", color = c.text, style = Bakery.type.label) } },
+    )
+}

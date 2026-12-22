@@ -1,0 +1,17 @@
+{
+  "name": "nguyenbao-functions",
+  "private": true,
+  "main": "index.js",
+  "engines": {
+    "node": "22"
+  },
+  "dependencies": {
+    "@gltf-transform/core": "^4.1.0",
+    "@gltf-transform/extensions": "^4.1.0",
+    "@gltf-transform/functions": "^4.1.0",
+    "firebase-admin": "^13.0.0",
+    "firebase-functions": "^6.3.0",
+    "meshoptimizer": "^0.22.0",
+    "sharp": "^0.35.6"
+  }
+}

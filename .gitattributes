@@ -1,0 +1,10 @@
+# Giữ kiểu xuống dòng LF cho mọi file văn bản (gradlew phải là LF mới chạy được trên Linux/macOS)
+* text=auto eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+# File nhị phân
+*.png binary
+*.jpg binary
+*.webp binary
+*.glb binary
+*.jar binary

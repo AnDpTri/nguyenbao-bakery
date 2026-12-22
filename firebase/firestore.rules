@@ -1,0 +1,64 @@
+rules_version = '2';
+// Nguyên Bảo Bakery · Firestore Security Rules
+// Phân quyền phía máy chủ: khách chỉ đọc/ghi dữ liệu của mình, quản trị (role = ADMIN) quản lý tất cả.
+service cloud.firestore {
+  match /databases/{db}/documents {
+    function signedIn() { return request.auth != null; }
+    function isAdmin() {
+      return signedIn() && get(/databases/$(db)/documents/users/$(request.auth.uid)).data.role == 'ADMIN';
+    }
+    function onlyChanged(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
+
+    // Hồ sơ người dùng. Khách tự đăng ký luôn là CUSTOMER, không tự nâng quyền được.
+    match /users/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+      allow create: if signedIn() && request.auth.uid == uid && request.resource.data.role == 'CUSTOMER';
+      allow update: if isAdmin() || (signedIn() && request.auth.uid == uid && onlyChanged(['name', 'phone', 'address']));
+      allow delete: if isAdmin();
+    }
+
+    // Thực đơn: ai cũng xem được, chỉ quản trị sửa.
+    match /categories/{id} { allow read: if true; allow write: if isAdmin(); }
+    match /products/{id}   { allow read: if true; allow write: if isAdmin(); }
+
+    // Bộ đếm cấp mã đơn: người đã đăng nhập chỉ được tăng đúng 1 đơn vị.
+    match /counters/{id} {
+      allow read: if signedIn();
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin() || (signedIn() && onlyChanged(['nextOrder', 'nextCustom']) && (
+        (request.resource.data.nextOrder == resource.data.nextOrder + 1 && request.resource.data.nextCustom == resource.data.nextCustom) ||
+        (request.resource.data.nextCustom == resource.data.nextCustom + 1 && request.resource.data.nextOrder == resource.data.nextOrder)));
+    }
+
+    // Đơn hàng và yêu cầu đặt riêng.
+    match /orders/{id} {
+      allow read: if signedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if signedIn()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.status == 'WAITING'
+        // Tổng = tiền bánh + phí giao − giảm (voucher, đặt sớm Noel, combo); giảm không âm và không vượt tiền bánh + phí giao
+        && request.resource.data.get('discount', 0) >= 0
+        && request.resource.data.get('discount', 0) <= request.resource.data.subtotal + request.resource.data.shippingFee
+        && request.resource.data.total == request.resource.data.subtotal + request.resource.data.shippingFee - request.resource.data.get('discount', 0)
+        && (request.resource.data.isCustom == false || request.resource.data.total == 0);
+      // Khách chỉ được: chấp nhận/từ chối báo giá, hoặc hủy đơn khi tiệm chưa xác nhận.
+      allow update: if isAdmin() || (signedIn() && resource.data.userId == request.auth.uid && onlyChanged(['status']) && (
+        (resource.data.status == 'QUOTED' && request.resource.data.status in ['IN_PROGRESS', 'CANCELLED']) ||
+        (resource.data.status == 'WAITING' && request.resource.data.status == 'CANCELLED')));
+      allow delete: if false;
+    }
+
+    // Ưu đãi của từng khách: ví voucher, Lịch Mùa Vọng, ngày sinh, mã người giới thiệu. Chỉ chủ tài khoản đọc/ghi.
+    match /promos/{uid} {
+      allow read, write: if signedIn() && request.auth.uid == uid;
+    }
+
+    // Ghi nhận giới thiệu: bạn mới tạo đúng 1 bản ghi khi đặt đơn đầu; người giới thiệu đọc được để nhận voucher.
+    match /referralCredits/{friendUid} {
+      allow create: if signedIn() && request.auth.uid == friendUid
+        && request.resource.data.referrerCode is string && request.resource.data.referrerCode.matches('^NB[A-Z0-9]{6}$');
+      allow read: if signedIn();
+      allow update, delete: if isAdmin();
+    }
+  }
+}

@@ -1,0 +1,28 @@
+rules_version = '2';
+// Nguyên Bảo Bakery · Cloud Storage Security Rules
+service firebase.storage {
+  match /b/{bucket}/o {
+    function isAdmin() {
+      return request.auth != null
+        && firestore.get(/databases/(default)/documents/users/$(request.auth.uid)).data.role == 'ADMIN';
+    }
+    function isImageUnder5MB() {
+      return request.resource.size < 5 * 1024 * 1024 && request.resource.contentType.matches('image/.*');
+    }
+    // Ảnh sản phẩm: công khai để hiển thị, chỉ quản trị tải lên.
+    match /products/{file} {
+      allow read: if true;
+      allow write: if isAdmin() && isImageUnder5MB();
+    }
+    // Mô hình 3D dựng từ ảnh AI: chỉ máy chủ ghi, chủ phiếu và quản trị xem.
+    match /models/{uid}/{file} {
+      allow read: if request.auth != null && (request.auth.uid == uid || isAdmin());
+      allow write: if false;
+    }
+    // Ảnh mẫu khách gửi kèm yêu cầu đặt riêng: chỉ chủ ảnh và quản trị xem.
+    match /custom_refs/{uid}/{file} {
+      allow read: if request.auth != null && (request.auth.uid == uid || isAdmin());
+      allow write: if request.auth != null && request.auth.uid == uid && isImageUnder5MB();
+    }
+  }
+}
