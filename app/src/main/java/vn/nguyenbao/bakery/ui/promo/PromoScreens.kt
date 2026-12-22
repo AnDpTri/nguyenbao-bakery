@@ -1,5 +1,8 @@
 package vn.nguyenbao.bakery.ui.promo
 
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
 import android.content.Intent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -107,111 +110,31 @@ fun PromoScreen(onBack: () -> Unit, onAdvent: () -> Unit) {
             if (today > 0) item { AdventTeaser(today, today in profile.adventOpened, onAdvent) }
 
             if (claimable.isNotEmpty()) {
-                item { Section("Voucher đang chờ bạn") }
-                claimable.forEachIndexed { i, v -> item(key = "c" + v.id) { Box(Modifier.appearIn(i)) { Ticket(v) { SoftButton("Nhận", { vm.claim(v) }) } } } }
+                item { PromoSection("Voucher đang chờ bạn") }
+                claimable.forEachIndexed { i, v -> item(key = "c" + v.id) { Box(Modifier.appearIn(i)) { VoucherCard(v) { VoucherAction("Nhận", v.style().actionColor()) { vm.claim(v) } } } } }
             }
 
-            item { Section("Ví của bạn", "${wallet.size} voucher") }
+            item { PromoSection("Ví của bạn", "${wallet.size} voucher") }
             if (wallet.isEmpty()) item { Text("Ví đang trống. Nhận voucher ở trên hoặc mở quà trong Lịch Mùa Vọng.", style = Bakery.type.body, color = c.muted) }
-            wallet.forEachIndexed { i, v -> item(key = "w" + v.id) { Box(Modifier.appearIn(i)) { Ticket(v, trailing = null) } } }
+            wallet.forEachIndexed { i, v -> item(key = "w" + v.id) { Box(Modifier.appearIn(i)) { VoucherCard(v) } } }
 
-            item { Section("Thẻ tích dấu") }
-            item { StampCard(done) }
+            item { PromoSection("Thẻ tích dấu") }
+            item { LoyaltyStampCard(done) }
 
-            item { Section("Quà sinh nhật") }
+            item { PromoSection("Quà sinh nhật") }
             item {
-                BakeryCard {
-                    if (profile.birthday.isBlank()) {
-                        Text("Lưu ngày sinh, tháng sinh nhật bạn nhận voucher giảm 15% (tối đa 60.000đ).", style = Bakery.type.body, color = c.text)
-                        BakeryTextField(vm.birthdayDraft, { vm.birthdayDraft = it.filter { ch -> ch.isDigit() || ch == '/' }.take(5) },
-                            Modifier.padding(top = 10.dp), placeholder = "Ngày/tháng, ví dụ 05/12")
-                        PrimaryButton("Lưu ngày sinh", vm::saveBirthday, Modifier.padding(top = 8.dp), small = true)
-                    } else {
-                        Text("Sinh nhật ${profile.birthday}", style = Bakery.type.title)
-                        Text("Trong tháng sinh nhật, voucher quà sinh nhật tự vào ví của bạn.", style = Bakery.type.muted, color = c.muted,
-                            modifier = Modifier.padding(top = 2.dp))
-                    }
-                }
+                BirthdayCard(profile.birthday, vm.birthdayDraft, { vm.birthdayDraft = it.filter { ch -> ch.isDigit() || ch == '/' }.take(5) }, vm::saveBirthday)
             }
 
-            item { Section("Giới thiệu bạn bè") }
+            item { PromoSection("Giới thiệu bạn bè") }
             item {
-                BakeryCard {
-                    Text("Bạn bè nhập mã của bạn khi đăng ký sẽ nhận 20.000đ. Khi họ đặt đơn đầu, bạn cũng nhận 20.000đ.",
-                        style = Bakery.type.body, color = c.text)
-                    Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text(vm.myCode, style = Bakery.type.h1.copy(letterSpacing = 2.sp), color = c.accentInk,
-                            modifier = Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).border(1.dp, c.accent, RoundedCornerShape(10.dp))
-                                .padding(horizontal = 14.dp, vertical = 8.dp))
-                        Spacer(Modifier.width(10.dp))
-                        SoftButton("Chia sẻ", {
-                            ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
-                                .putExtra(Intent.EXTRA_TEXT, "Mình hay đặt bánh ở Nguyên Bảo Bakery. Nhập mã ${vm.myCode} khi đăng ký để nhận 20.000đ nhé."), "Chia sẻ mã"))
-                        })
-                    }
-                    if (credits.isNotEmpty()) Text("${credits.size} bạn đã đặt đơn đầu nhờ mã của bạn", style = Bakery.type.muted, color = c.ok,
-                        modifier = Modifier.padding(top = 8.dp))
-                    if (profile.referredBy.isBlank() && !vm.hasOrders) {
-                        BakeryTextField(vm.referralDraft, { vm.referralDraft = it.uppercase().take(8) }, Modifier.padding(top = 12.dp),
-                            label = "Bạn có mã giới thiệu?", placeholder = "Ví dụ: NBA1B2C3")
-                        SoftButton("Áp dụng mã", vm::applyReferral, Modifier.padding(top = 6.dp))
-                    }
+                ReferralCard(vm.myCode, credits.size, profile.referredBy.isBlank() && !vm.hasOrders, vm.referralDraft,
+                    { vm.referralDraft = it.uppercase().take(8) }, vm::applyReferral) {
+                    ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain")
+                        .putExtra(Intent.EXTRA_TEXT, "Mình hay đặt bánh ở Nguyên Bảo Bakery. Nhập mã ${vm.myCode} khi đăng ký để nhận 20.000đ nhé."), "Chia sẻ mã"))
                 }
             }
         }
-    }
-}
-
-@Composable
-private fun Section(title: String, hint: String? = null) {
-    Row(verticalAlignment = Alignment.Bottom, modifier = Modifier.padding(top = 6.dp)) {
-        Text(title, style = Bakery.type.h2)
-        if (hint != null) Text("  $hint", style = Bakery.type.muted, color = Bakery.colors.muted, modifier = Modifier.padding(bottom = 2.dp))
-    }
-}
-
-/** Voucher dạng vé: cuống màu bên trái ghi mức giảm, đường răng cưa, phần thông tin bên phải. */
-@Composable
-fun Ticket(v: Voucher, trailing: (@Composable () -> Unit)? = null) {
-    val c = Bakery.colors
-    val stub = when (v.source) { "advent" -> Color(0xFF6E1F23); "birthday", "referral", "welcome" -> c.accentInk; "stamp" -> c.ok; else -> c.primary }
-    Row(Modifier.fillMaxWidth().height(86.dp).clip(RoundedCornerShape(14.dp)).background(c.surface).border(1.dp, c.border, RoundedCornerShape(14.dp))) {
-        Box(Modifier.width(92.dp).fillMaxHeight().background(stub), contentAlignment = Alignment.Center) {
-            Text(v.badge(), style = Bakery.type.h2.copy(fontSize = if (v.kind == VoucherKind.FREESHIP) 15.sp else 20.sp), color = Color.White)
-        }
-        // đường răng cưa giữa cuống và thân vé
-        Canvas(Modifier.width(2.dp).fillMaxHeight()) {
-            drawLine(c.border, Offset(size.width / 2, 6f), Offset(size.width / 2, size.height - 6f), strokeWidth = 2f,
-                pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f)))
-        }
-        Column(Modifier.weight(1f).padding(horizontal = 12.dp).align(Alignment.CenterVertically)) {
-            Text(v.title, style = Bakery.type.title, maxLines = 1)
-            Text(v.detail, style = Bakery.type.muted, color = c.muted, maxLines = 2)
-            if (v.expiresAt > 0) Text("HSD " + SimpleDateFormat("dd/MM", Locale.US).format(Date(v.expiresAt)),
-                style = Bakery.type.muted.copy(fontSize = 11.sp), color = c.accentInk)
-        }
-        if (trailing != null) Box(Modifier.align(Alignment.CenterVertically).padding(end = 10.dp)) { trailing() }
-    }
-}
-
-/** Thẻ tích dấu: mỗi đơn hoàn thành đóng một dấu bánh, đủ 6 dấu tặng một bánh miếng. */
-@Composable
-private fun StampCard(doneOrders: Int) {
-    val c = Bakery.colors
-    val n = doneOrders % Promos.STAMPS_PER_REWARD
-    BakeryCard {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            repeat(Promos.STAMPS_PER_REWARD) { i ->
-                val on = i < n
-                Box(Modifier.weight(1f).aspectRatio(1f).clip(CircleShape).background(if (on) c.accentSoft else c.background)
-                    .border(1.5.dp, if (on) c.accent else c.border, CircleShape), contentAlignment = Alignment.Center) {
-                    if (on) Image(painterResource(R.drawable.step_candle), null, Modifier.size(22.dp))
-                    else Text("${i + 1}", style = Bakery.type.muted, color = c.muted)
-                }
-            }
-        }
-        Text(if (n == 0 && doneOrders > 0) "Bạn vừa đủ 6 dấu, phần thưởng đã vào ví." else "Còn ${Promos.STAMPS_PER_REWARD - n} đơn nữa, tiệm tặng bạn một bánh miếng.",
-            style = Bakery.type.muted, color = c.text, modifier = Modifier.padding(top = 10.dp))
     }
 }
 
@@ -234,55 +157,3 @@ private fun AdventTeaser(day: Int, opened: Boolean, onOpen: () -> Unit) {
 
 // ---------------------------------------------------------------- Lịch Mùa Vọng
 
-@Composable
-fun AdventScreen(onBack: () -> Unit, onWallet: () -> Unit) {
-    val vm = appViewModel { PromoViewModel(it.promos, it.orders, it.auth) }
-    val c = Bakery.colors
-    val profile by vm.profile.collectAsStateWithLifecycle()
-    val today = Promos.adventToday(TimeUtil.today())
-    var gift by remember { mutableStateOf<Voucher?>(null) }
-    gift?.let { g ->
-        AlertDialog(onDismissRequest = { gift = null }, containerColor = c.surface,
-            title = { Text("Quà ngày $today/12", style = Bakery.type.h2) },
-            text = { Column { Ticket(g); Text("Đã thêm vào ví của bạn.", style = Bakery.type.muted, color = c.muted, modifier = Modifier.padding(top = 10.dp)) } },
-            confirmButton = { TextLink("Xem ví", { gift = null; onWallet() }) }, dismissButton = { TextLink("Đóng", { gift = null }) })
-    }
-    Column(Modifier.fillMaxSize().background(c.background)) {
-        TopNav("Lịch Mùa Vọng", onBack, Modifier.statusBarsPadding())
-        Column(Modifier.padding(18.dp)) {
-            Text("Từ 1 đến 24/12, mỗi ngày tiệm để một món quà nhỏ. Mở trong ngày, quà vào ví và dùng được đến hết năm.",
-                style = Bakery.type.body, color = c.text, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
-            Spacer(Modifier.height(16.dp))
-            for (row in 0 until 6) {
-                Row(Modifier.fillMaxWidth().padding(bottom = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    for (col in 0 until 4) {
-                        val day = row * 4 + col + 1
-                        AdventCell(day, day in profile.adventOpened, day == today, today > 0 && day < today, Modifier.weight(1f)) {
-                            vm.openToday { gift = it }
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun AdventCell(day: Int, opened: Boolean, isToday: Boolean, past: Boolean, modifier: Modifier, onOpen: () -> Unit) {
-    val c = Bakery.colors
-    val red = Color(0xFF5E1A1E)
-    val gold = Color(0xFFE6C998)
-    val gift = Promos.adventGift(day, TimeUtil.today().year)
-    val bg = when { opened -> c.surface; isToday -> red; past -> c.background; else -> red.copy(alpha = .85f) }
-    Box(modifier.aspectRatio(.82f).clip(RoundedCornerShape(12.dp)).background(bg)
-        .border(if (isToday && !opened) 2.dp else 1.dp, if (isToday) gold else c.border, RoundedCornerShape(12.dp))
-        .clickable(enabled = isToday && !opened, onClick = onOpen), contentAlignment = Alignment.Center) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("$day", style = Bakery.type.h1.copy(fontSize = 22.sp), color = when { opened -> c.accentInk; past -> c.muted; else -> Color.White })
-            Text(when { opened -> gift.badge(); isToday -> "Mở"; past -> "Đã qua"; else -> "" },
-                style = Bakery.type.muted.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold),
-                color = when { opened -> c.ok; isToday -> gold; else -> c.muted })
-        }
-        if (day == 24 && !opened) Image(painterResource(R.drawable.noel_sprig), null, Modifier.align(Alignment.TopCenter).size(48.dp, 16.dp))
-    }
-}

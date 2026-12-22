@@ -1,5 +1,10 @@
 package vn.nguyenbao.bakery.ui.cart
 
+import androidx.compose.ui.draw.alpha
+import vn.nguyenbao.bakery.ui.promo.actionColor
+import vn.nguyenbao.bakery.ui.promo.style
+import vn.nguyenbao.bakery.ui.promo.VoucherAction
+import vn.nguyenbao.bakery.ui.promo.VoucherCard
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -192,13 +197,12 @@ private fun VoucherPicker(wallet: List<Voucher>, base: Long, ship: Long, current
                 wallet.forEach { v ->
                     val off = Promos.voucherOff(v, base, ship)
                     val on = v.id == current
-                    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (on) c.accentSoft else c.background)
-                        .clickable(enabled = off > 0) { onPick(v.id) }.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(v.title, style = Bakery.type.title, color = if (off > 0) c.text else c.muted)
-                            Text(if (off > 0) v.detail else "Chưa đủ điều kiện · ${v.detail}", style = Bakery.type.muted, color = c.muted)
+                    // Voucher đúng kiểu như trong ví; chưa đủ điều kiện thì mờ đi
+                    Box(Modifier.alpha(if (off > 0) 1f else .45f)) {
+                        VoucherCard(v) {
+                            if (off > 0) VoucherAction(if (on) "Đang dùng · −" + off.vnd() else "Dùng · −" + off.vnd(), v.style().actionColor()) { onPick(v.id) }
+                            else Text("Chưa đủ điều kiện", style = Bakery.type.muted.copy(fontSize = 11.sp), color = c.muted)
                         }
-                        if (off > 0) Text("−" + off.vnd(), style = Bakery.type.label, color = c.ok)
                     }
                 }
             }
