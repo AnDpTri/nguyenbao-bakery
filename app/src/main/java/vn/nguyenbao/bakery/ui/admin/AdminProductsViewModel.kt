@@ -75,6 +75,8 @@ import vn.nguyenbao.bakery.ui.theme.BakeryShapes
 
 class AdminProductsViewModel(private val catalog: CatalogRepository) : ViewModel() {
     var query by mutableStateOf("")
+    /** Danh mục đang lọc, null = tất cả */
+    var category by mutableStateOf<String?>(null)
     val messages = UiMessages()
 
     val state = combine(catalog.products, catalog.categories) { p, c -> p to c }

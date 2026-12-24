@@ -13,6 +13,8 @@ import com.google.firebase.ai.type.generationConfig
 import kotlinx.coroutines.withTimeout
 import org.json.JSONArray
 import org.json.JSONObject
+import java.text.Normalizer
+import vn.nguyenbao.bakery.data.advisor.AdvisorGuards
 import vn.nguyenbao.bakery.data.advisor.MenuAdvisor
 import vn.nguyenbao.bakery.data.ai.CakeImagePrompt
 import vn.nguyenbao.bakery.data.ai.FreeCakeImage
@@ -42,7 +44,7 @@ class GeminiAdvisor(private val fallback: MenuAdvisor = MenuAdvisor()) : Advisor
         Firebase.ai(backend = GenerativeBackend.googleAI()).generativeModel(
             modelName = MODEL,
             generationConfig = generationConfig {
-                temperature = 0.4f
+                temperature = 0.2f
                 responseMimeType = "application/json"
             },
             systemInstruction = content { text(SYSTEM_PROMPT) },
@@ -53,8 +55,12 @@ class GeminiAdvisor(private val fallback: MenuAdvisor = MenuAdvisor()) : Advisor
         val available = menu.filter { it.available }
         return try {
             val prompt = buildPrompt(history, question, available, customerName)
-            val raw = withTimeout(20_000) { model.generateContent(prompt).text }.orEmpty()
-            parse(raw, available) ?: run {
+            val raw = withTimeout(20_000) { model.generateContent(prompt).text }.orEmpty().nfc()
+            parse(raw, available)?.let { m ->
+                val said = (history.filter { it.fromUser }.map { it.text } + question)
+                m.copy(text = AdvisorGuards.withAllergyNote(m.text, question, Shop.settings.phone),
+                    suggestions = AdvisorGuards.filter(m.suggestions, available, question, said))
+            } ?: run {
                 Log.w(TAG, "Gemini trả về sai định dạng: ${raw.take(300)}")
                 fallback.answer(question, available)
             }
@@ -86,7 +92,7 @@ class GeminiAdvisor(private val fallback: MenuAdvisor = MenuAdvisor()) : Advisor
             Mô tả của khách: $description
         """.trimIndent()
         return try {
-            val raw = withTimeout(20_000) { draftModel.generateContent(prompt).text }.orEmpty()
+            val raw = withTimeout(20_000) { draftModel.generateContent(prompt).text }.orEmpty().nfc()
             val j = JSONObject(raw.trim().removePrefix("```json").removeSuffix("```").trim())
             fun idx(key: String, size: Int) = if (j.isNull(key) || !j.has(key)) null else j.optInt(key, -1).takeIf { it in 0 until size }
             fun str(key: String, max: Int) = if (j.isNull(key)) null else j.optString(key).trim().take(max).ifBlank { null }
@@ -138,7 +144,7 @@ class GeminiAdvisor(private val fallback: MenuAdvisor = MenuAdvisor()) : Advisor
             Khách vừa nói: $userText
         """.trimIndent()
         return try {
-            val raw = withTimeout(20_000) { agentModel.generateContent(prompt).text }.orEmpty()
+            val raw = withTimeout(20_000) { agentModel.generateContent(prompt).text }.orEmpty().nfc()
             val j = JSONObject(raw.trim().removePrefix("```json").removeSuffix("```").trim())
             val f = j.optJSONObject("form") ?: JSONObject()
             fun idx(key: String, size: Int) = if (!f.has(key) || f.isNull(key)) null else f.optInt(key, -1).takeIf { it in 0 until size }
@@ -191,9 +197,10 @@ class GeminiAdvisor(private val fallback: MenuAdvisor = MenuAdvisor()) : Advisor
         val menuJson = JSONArray().apply {
             menu.forEach { p ->
                 put(JSONObject().apply {
-                    put("id", p.id); put("ten", p.name); put("loai", p.categoryId); put("gia", p.price)
+                    put("id", p.id); put("ten", p.name); put("loai", p.categoryId); if (p.sized) put("giaTheoCo", JSONArray(ShopConfig.sizes.map { p.price + it.extra })) else put("gia", p.price)
                     put("chonCo", p.sized); if (!p.sized) put("donVi", p.unit)
                     put("moTa", p.description); put("daBan", p.sold)
+                    if (p.ingredients.isNotBlank()) put("thanhPhan", p.ingredients)
                 })
             }
         }
@@ -202,8 +209,10 @@ class GeminiAdvisor(private val fallback: MenuAdvisor = MenuAdvisor()) : Advisor
         return """
             Tên khách: $customerName
             Cỡ bánh kem (chỉ số size): $sizes
-            Phí giao ${Shop.settings.shippingFee}đ, miễn phí từ ${Shop.settings.freeShipFrom}đ. Mở cửa ${Shop.settings.openHours}. Đặt riêng cần trước ${ShopConfig.CUSTOM_LEAD_DAYS} ngày.
+            Phí giao ${Shop.settings.shippingFee}đ, miễn phí từ ${Shop.settings.freeShipFrom}đ. Mở cửa ${Shop.settings.openHours}. Địa chỉ ${Shop.settings.address}, điện thoại ${Shop.settings.phone}.
+            Đặt cọc 30% với bánh đặt riêng sau khi chốt giá. Khách tự hủy được khi tiệm chưa xác nhận đơn; tiệm đã xác nhận thì gọi tiệm. Đặt riêng cần trước ${ShopConfig.CUSTOM_LEAD_DAYS} ngày.
             Thực đơn đang bán (JSON): $menuJson
+            ${AdvisorGuards.maxBudget(question)?.let { "Ngân sách khách nêu tối đa ${it}đ: chỉ chọn món và cỡ có giá không quá mức này; không có món nào thì nói thật và để products rỗng." }.orEmpty()}
             Hội thoại gần đây:
             $recent
             Câu hỏi mới của khách: $question
@@ -224,6 +233,9 @@ class GeminiAdvisor(private val fallback: MenuAdvisor = MenuAdvisor()) : Advisor
         }.orEmpty().distinctBy { it.productId }.take(3)
         ChatMessage(false, text, picks, json.optBoolean("customOrder", false), sourceName)
     }.getOrNull()
+
+    /** Gemini đôi khi trả chữ có dấu tách rời; gộp lại để hiển thị và so khớp từ khoá đúng. */
+    private fun String.nfc(): String = Normalizer.normalize(this, Normalizer.Form.NFC)
 
     companion object {
         const val MODEL = "gemini-3.5-flash-lite"
@@ -257,8 +269,11 @@ class GeminiAdvisor(private val fallback: MenuAdvisor = MenuAdvisor()) : Advisor
             Không mở đầu bằng "Dạ em đã ghi nhận", không lặp cùng một kiểu mở đầu hai lượt liền. Không dùng tính từ sến (ngọt ngào, xinh xắn, tinh tế, người thương...), không dùng biểu tượng cảm xúc.
                         Chỉ tư vấn về bánh, giá, giao hàng, giờ mở cửa và đặt bánh theo yêu cầu của tiệm. Câu hỏi ngoài phạm vi thì từ chối nhẹ nhàng.
             Chỉ gợi ý sản phẩm có trong thực đơn được cung cấp, theo đúng id. Không tự đặt ra giá hay sản phẩm mới.
-            Chọn cỡ bánh theo số người. Lọc theo ngân sách nếu khách nói. Không nêu giá cụ thể trong text, app sẽ hiển thị giá.
+            Chọn cỡ bánh theo số người. Lọc theo ngân sách nếu khách nói. Không nêu giá bánh trong text, app sẽ hiển thị giá trên thẻ.
+            Khách hỏi cỡ bánh thì nêu rõ cỡ. Mọi con số khác (phí giao, giờ, cỡ bánh, số ngày, phần trăm) viết bằng chữ số, ví dụ 20.000đ, 18cm, 2 ngày, 30%, 6:00.
+            Khách hỏi thành phần hoặc dị ứng: chỉ dựa vào trường thanhPhan; món thiếu trường này thì nói chưa rõ. Món có chất khách dị ứng thì nói thẳng là không ăn được và không đưa vào products. Khi đó nhắc khách gọi tiệm xác nhận trước khi đặt. Khách không nói tới dị ứng thì không nhắc chuyện dị ứng.
             Nếu không có mẫu phù hợp hoặc khách muốn mẫu riêng, đặt customOrder = true.
+            Tiệm CÓ nhận bánh nhiều tầng, bánh tạo hình, màu và chữ theo ý khách qua mục đặt bánh riêng. Đừng nói tiệm không làm được; mời khách đặt riêng.
             Luôn trả về đúng một JSON: {"text": "...", "products": [{"id": "...", "size": 0}], "customOrder": false}
             products có tối đa 3 phần tử, có thể rỗng.
         """.trimIndent()

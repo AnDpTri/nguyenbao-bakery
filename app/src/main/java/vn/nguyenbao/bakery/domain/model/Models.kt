@@ -62,6 +62,10 @@ data class Product(
     /** Ảnh trên Firebase Storage (bản thật) */
     val imageUrl: String = "",
     val available: Boolean = true,
+    /** Thành phần chính, để khách dị ứng biết trước khi đặt */
+    val ingredients: String = "",
+    /** Lúc thêm vào thực đơn, dùng khi sắp xếp "Mới nhất" (món cũ chưa có thì bằng 0) */
+    val createdAt: Long = 0,
 )
 
 data class CartItem(
@@ -81,10 +85,20 @@ enum class OrderStatus(val label: String) {
     QUOTED("Đã báo giá"),
     IN_PROGRESS("Đang làm"),
     READY("Đã làm xong"),
+    DELIVERING("Đang giao"),
     DONE("Hoàn thành"),
     CANCELLED("Đã hủy");
 
     val isActive get() = this != DONE && this != CANCELLED
+
+    /** Bước tiếp theo khi quản trị bấm chuyển; null nếu đơn đã kết thúc hoặc đang chờ khách chốt giá. */
+    fun next(delivery: DeliveryMethod): OrderStatus? = when (this) {
+        WAITING -> IN_PROGRESS
+        IN_PROGRESS -> READY
+        READY -> if (delivery == DeliveryMethod.SHIP) DELIVERING else DONE
+        DELIVERING -> DONE
+        QUOTED, DONE, CANCELLED -> null
+    }
 }
 
 enum class DeliveryMethod(val label: String) { SHIP("Giao tận nơi"), PICKUP("Nhận tại tiệm") }
@@ -241,3 +255,19 @@ data class ChatMessage(
     /** Nguồn trả lời, hiển thị nhỏ dưới tin nhắn: "Gemini" hoặc "Gợi ý theo thực đơn" */
     val source: String = "",
 )
+
+/** Một cuộc trò chuyện với trợ lý tư vấn đã lưu (lịch sử tư vấn). */
+data class ChatSession(
+    val id: String,
+    /** Câu hỏi đầu tiên của khách, dùng làm tên cuộc trò chuyện */
+    val title: String,
+    val createdAt: Long,
+    val updatedAt: Long,
+    val messages: List<ChatMessage>,
+) {
+    companion object {
+        /** Mỗi cuộc trò chuyện lưu tối đa chừng này tin gần nhất (khớp với luật Firestore) */
+        const val MAX_MESSAGES = 80
+        const val TITLE_MAX = 60
+    }
+}

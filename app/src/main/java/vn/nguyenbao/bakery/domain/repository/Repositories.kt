@@ -45,6 +45,10 @@ interface AuthRepository {
     suspend fun saveAddresses(list: List<SavedAddress>): Result<Unit>
     /** Xoá tài khoản và hồ sơ của chính mình (đơn hàng giữ lại cho sổ sách của tiệm) */
     suspend fun deleteAccount(): Result<Unit>
+    /** Tài khoản có mật khẩu riêng (đăng ký bằng email) hay chỉ đăng nhập qua Google/Facebook */
+    val hasPassword: Boolean
+    /** Đổi mật khẩu; phải nhập đúng mật khẩu hiện tại */
+    suspend fun changePassword(current: String, new: String): Result<Unit>
     fun signOut()
 }
 
@@ -55,6 +59,9 @@ interface CatalogRepository {
     suspend fun saveProduct(product: Product): Result<Unit>
     suspend fun setAvailable(productId: String, available: Boolean): Result<Unit>
     suspend fun deleteProduct(productId: String): Result<Unit>
+    suspend fun saveCategories(list: List<Category>): Result<Unit>
+    /** Xoá danh mục; từ chối khi danh mục còn sản phẩm */
+    suspend fun deleteCategory(categoryId: String): Result<Unit>
     /** Nạp thực đơn mẫu khi kho còn trống, hoặc thay thực đơn mẫu cũ. Trả về số món đã nạp (0 nếu không cần). */
     suspend fun seedSampleMenu(): Result<Int>
     /** Tải ảnh sản phẩm từ máy lên kho ảnh, trả về đường dẫn để lưu vào imageUrl. */

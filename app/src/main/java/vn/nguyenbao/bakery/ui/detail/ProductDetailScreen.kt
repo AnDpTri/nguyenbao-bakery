@@ -150,6 +150,11 @@ fun ProductDetailScreen(productId: String, initialSize: Int, onBack: () -> Unit,
                     Text(p.description, style = Bakery.type.body.copy(fontSize = 13.5.sp, lineHeight = 21.sp), color = c.muted,
                         modifier = Modifier.padding(top = 10.dp))
                 }
+                if (p.ingredients.isNotBlank()) Column {
+                    FieldLabel("Thành phần chính")
+                    Text(p.ingredients, style = Bakery.type.body)
+                    Text("Bạn bị dị ứng thì hỏi tiệm trước khi đặt nhé.", style = Bakery.type.muted, color = c.muted, modifier = Modifier.padding(top = 2.dp))
+                }
                 if (!p.available) Text("Mẫu này đang tạm ngừng bán.", style = Bakery.type.title, color = c.bad)
 
                 if (p.sized) {

@@ -47,7 +47,7 @@ object TimeUtil {
 
     /**
      * Các khung giờ nhận cho đơn có sẵn: khung sớm nhất cách hiện tại ít nhất 2 giờ.
-     * Tiệm mở 7:00–21:00.
+     * Các khung đều nằm trong giờ mở cửa của tiệm.
      */
     fun pickupSlots(nowMillis: Long = now()): List<Long> {
         val earliest = toDateTime(nowMillis).plusHours(2)

@@ -106,6 +106,7 @@ fun AccountScreen(onBack: (() -> Unit)?, onMessage: (String) -> Unit, onPromos: 
                 BakeryTextField(vm.name, { vm.name = it }, label = "Họ và tên", maxLength = 50)
                 BakeryTextField(vm.phone, { vm.phone = it }, label = "Số điện thoại", keyboardType = KeyboardType.Phone, maxLength = 15)
                 PrimaryButton("Lưu thông tin", { vm.save(onMessage) }, Modifier.fillMaxWidth(), loading = vm.saving)
+                if (vm.hasPassword) OutlineButton("Đổi mật khẩu", { vm.passwordOpen = true }, Modifier.fillMaxWidth())
             }
             // Sổ địa chỉ: nhiều địa chỉ, chọn mặc định; giỏ hàng tự điền địa chỉ mặc định
             if (profile?.isStaff != true) AddressBook(profile?.addresses.orEmpty(), vm.name, vm.phone) { vm.saveAddresses(it, onMessage) }
@@ -124,9 +125,22 @@ fun AccountScreen(onBack: (() -> Unit)?, onMessage: (String) -> Unit, onPromos: 
             // Xoá tài khoản (yêu cầu của Google Play): hỏi lại trước khi xoá
             if (profile?.isGuest != true && profile?.isAdmin != true)
                 TextLink("Xoá tài khoản", { confirmDelete = true }, Modifier.align(Alignment.CenterHorizontally))
+            if (vm.passwordOpen) AlertDialog(onDismissRequest = vm::closePassword, containerColor = c.surface,
+                title = { Text("Đổi mật khẩu", style = Bakery.type.h2) },
+                text = {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        BakeryTextField(vm.oldPassword, { vm.oldPassword = it }, label = "Mật khẩu hiện tại", password = true)
+                        BakeryTextField(vm.newPassword, { vm.newPassword = it }, label = "Mật khẩu mới (từ 6 ký tự)", password = true)
+                        BakeryTextField(vm.newPassword2, { vm.newPassword2 = it }, label = "Nhập lại mật khẩu mới", password = true,
+                            error = vm.passwordError.ifBlank { null })
+                    }
+                },
+                confirmButton = { TextButton({ vm.changePassword(onMessage) }, enabled = !vm.changing) {
+                    Text(if (vm.changing) "Đang đổi…" else "Đổi mật khẩu", color = c.primary, style = Bakery.type.label) } },
+                dismissButton = { TextButton(vm::closePassword) { Text("Hủy", color = c.text, style = Bakery.type.label) } })
             if (confirmDelete) AlertDialog(onDismissRequest = { confirmDelete = false }, containerColor = c.surface,
                 title = { Text("Xoá tài khoản?", style = Bakery.type.h2) },
-                text = { Text("Hồ sơ, sổ địa chỉ và ví ưu đãi sẽ bị xoá, không khôi phục được. Đơn đã đặt vẫn lưu ở tiệm cho sổ sách.",
+                text = { Text("Hồ sơ, sổ địa chỉ, ví ưu đãi và lịch sử tư vấn sẽ bị xoá, không khôi phục được. Đơn đã đặt vẫn lưu ở tiệm cho sổ sách.",
                     style = Bakery.type.body, color = c.text) },
                 confirmButton = { TextButton({ confirmDelete = false; vm.deleteAccount(onMessage) }, enabled = !vm.deleting) {
                     Text("Xoá vĩnh viễn", color = c.bad, style = Bakery.type.label) } },

@@ -1,5 +1,6 @@
 package vn.nguyenbao.bakery.ui.home
 
+import kotlinx.coroutines.flow.update
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -110,17 +111,16 @@ class HomeViewModel(catalog: CatalogRepository, private val auth: AuthRepository
         else orders.ordersOf(u.uid).map { list -> list.count { it.status == OrderStatus.QUOTED } }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
-    private val category = MutableStateFlow(HomeUiState.ALL)
-    private val query = MutableStateFlow("")
-    private val quick = MutableStateFlow<QuickFilter?>(null)
-    private val filters = combine(category, query, quick) { c, q, f -> Triple(c, q, f) }
+    private data class Filters(val category: String = HomeUiState.ALL, val query: String = "", val quick: QuickFilter? = null,
+                               val sort: SortBy = SortBy.SOLD, val price: PriceRange = PriceRange.ANY)
+    private val filters = MutableStateFlow(Filters())
 
-    val state = combine(catalog.categories, catalog.products, filters, auth.currentUser, favoritesRepo.ids) { cats, products, (cat, q, qf), user, favs ->
+    val state = combine(catalog.categories, catalog.products, filters, auth.currentUser, favoritesRepo.ids) { cats, products, (cat, q, qf, sort, price), user, favs ->
         val key = MenuAdvisor.normalize(q.trim())
         val best = products.filter { it.available }.sortedByDescending { it.sold }.take(3).map { it.id }.toSet()
         HomeUiState(bestIds = best,
             greetingName = user?.shortName.orEmpty(),
-            categories = cats, selectedCategory = cat, query = q, quick = qf, favorites = favs,
+            categories = cats, selectedCategory = cat, query = q, quick = qf, sort = sort, price = price, favorites = favs,
             products = products.filter { it.available }
                 .filter { cat == HomeUiState.ALL || it.categoryId == cat }
                 .filter { key.isEmpty() || key in MenuAdvisor.normalize(it.name + " " + it.description) }
@@ -132,12 +132,20 @@ class HomeViewModel(catalog: CatalogRepository, private val auth: AuthRepository
                         null -> true
                     }
                 }
-                .sortedByDescending { it.sold },
+                .filter { it.price >= price.min && it.price < price.max }
+                .sortedWith(when (sort) {
+                    SortBy.SOLD -> compareByDescending { it.sold }
+                    SortBy.NEW -> compareByDescending<Product> { it.createdAt }.thenByDescending { it.sold }
+                    SortBy.PRICE_UP -> compareBy { it.price }
+                    SortBy.PRICE_DOWN -> compareByDescending { it.price }
+                }),
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState(loading = true))
 
-    fun selectCategory(id: String) { category.value = id }
-    fun search(q: String) { query.value = q }
-    fun toggleQuick(f: QuickFilter) { quick.value = if (quick.value == f) null else f }
+    fun selectCategory(id: String) = filters.update { it.copy(category = id) }
+    fun search(q: String) = filters.update { it.copy(query = q) }
+    fun toggleQuick(f: QuickFilter) = filters.update { it.copy(quick = if (it.quick == f) null else f) }
+    fun setSort(s: SortBy) = filters.update { it.copy(sort = s) }
+    fun setPrice(p: PriceRange) = filters.update { it.copy(price = p) }
     fun toggleFavorite(id: String) = favoritesRepo.toggle(id)
 }

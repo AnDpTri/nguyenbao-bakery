@@ -91,7 +91,8 @@ class AdminOrdersViewModel(private val orders: OrderRepository) : ViewModel() {
     }
 
     fun advance(o: Order) {
-        val next = when (o.status) { OrderStatus.WAITING -> "Đã nhận đơn, bắt đầu làm"; OrderStatus.IN_PROGRESS -> "Đã báo làm xong"; else -> "Đã hoàn thành" }
+        val next = when (o.status) { OrderStatus.WAITING -> "Đã nhận đơn, bắt đầu làm"; OrderStatus.IN_PROGRESS -> "Đã báo làm xong"
+            OrderStatus.READY -> if (o.delivery == DeliveryMethod.SHIP) "Đang giao cho khách" else "Đã hoàn thành"; else -> "Đã hoàn thành" }
         act(o.id, "${o.id}: $next") { orders.advance(o.id) }
     }
 
@@ -109,11 +110,12 @@ class AdminOrdersViewModel(private val orders: OrderRepository) : ViewModel() {
     }
 
     companion object {
-        val tabs = listOf("Chờ xử lý", "Đang làm", "Sẵn sàng", "Đã xong")
+        val tabs = listOf("Chờ xử lý", "Đang làm", "Sẵn sàng", "Đang giao", "Đã xong")
         fun inTab(o: Order, tab: Int) = when (tab) {
             0 -> o.status == OrderStatus.WAITING || o.status == OrderStatus.QUOTED
             1 -> o.status == OrderStatus.IN_PROGRESS
             2 -> o.status == OrderStatus.READY
+            3 -> o.status == OrderStatus.DELIVERING
             else -> !o.status.isActive
         }
     }

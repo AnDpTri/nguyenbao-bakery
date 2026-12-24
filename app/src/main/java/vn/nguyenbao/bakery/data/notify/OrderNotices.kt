@@ -41,6 +41,7 @@ object OrderNotices {
             OrderStatus.IN_PROGRESS -> Notice("making-${o.id}", o.id, "Tiệm đang làm bánh cho bạn", "Đơn #${o.id} · ${o.summary}")
             OrderStatus.READY -> Notice("ready-${o.id}", o.id, "Bánh đơn #${o.id} đã xong",
                 if (o.delivery == DeliveryMethod.SHIP) "Tiệm đang chuẩn bị giao tới bạn" else "Mời bạn qua tiệm nhận bánh")
+            OrderStatus.DELIVERING -> Notice("shipping-${o.id}", o.id, "Bánh đang trên đường tới bạn", "Đơn #${o.id} · giữ điện thoại để nhận bánh nhé")
             OrderStatus.DONE -> Notice("done-${o.id}", o.id, "Cảm ơn bạn đã đặt bánh", "Đánh giá bánh đơn #${o.id} giúp tiệm nhé")
             OrderStatus.CANCELLED -> if (o.cancelledBy == "customer") null // khách tự hủy
                 else Notice("rejected-${o.id}", o.id, "Tiệm không nhận được đơn #${o.id}", o.cancelReason.ifBlank { o.quoteNote }.ifBlank { "Bạn liên hệ tiệm để biết thêm" })

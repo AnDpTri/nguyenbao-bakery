@@ -28,7 +28,7 @@ class OrderFlowTest {
         assertEquals("DH${SeedData.NEXT_ORDER_NUMBER}", id)
         fun status() = runBlocking { r.allOrders().first().first { it.id == id } }
         assertEquals(150_000, status().total)
-        listOf(OrderStatus.IN_PROGRESS, OrderStatus.READY, OrderStatus.DONE).forEach { expected ->
+        listOf(OrderStatus.IN_PROGRESS, OrderStatus.READY, OrderStatus.DELIVERING, OrderStatus.DONE).forEach { expected ->
             r.advance(id).getOrThrow(); assertEquals(expected, status().status)
         }
         assertTrue(status().completedAt > 0)

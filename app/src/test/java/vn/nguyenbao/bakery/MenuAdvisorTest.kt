@@ -45,8 +45,10 @@ class MenuAdvisorTest {
 
     @Test fun answersShopQuestions() {
         assertTrue(advisor.answer("Phí giao hàng?", menu).text.contains("20.000đ"))
-        assertTrue(advisor.answer("Giờ mở cửa?", menu).text.contains("7:00"))
+        assertTrue(advisor.answer("Giờ mở cửa?", menu).text.contains(vn.nguyenbao.bakery.domain.model.Shop.settings.openHours))
         assertTrue(advisor.answer("Muốn đặt riêng", menu).suggestCustomOrder)
+        assertTrue(advisor.answer("Có cần đặt cọc không?", menu).text.contains("30%"))
+        assertTrue(advisor.answer("Muốn hủy đơn thì làm sao", menu).text.contains("Đơn hàng"))
     }
 
     @Test fun normalizesVietnamese() {

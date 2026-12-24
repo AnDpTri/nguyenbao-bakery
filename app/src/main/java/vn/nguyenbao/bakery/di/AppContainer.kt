@@ -1,5 +1,11 @@
 package vn.nguyenbao.bakery.di
 
+import vn.nguyenbao.bakery.domain.repository.ChatHistoryRepository
+import vn.nguyenbao.bakery.domain.repository.TestDataRepository
+import vn.nguyenbao.bakery.data.firebase.FirestoreChatHistoryRepository
+import vn.nguyenbao.bakery.data.firebase.FirestoreTestDataRepository
+import vn.nguyenbao.bakery.data.demo.DemoChatHistoryRepository
+import vn.nguyenbao.bakery.data.demo.DemoTestDataRepository
 import android.app.Application
 import android.content.Context
 import com.google.firebase.FirebaseApp
@@ -63,6 +69,9 @@ class AppContainer(context: Context) {
     val reviews: ReviewRepository = if (usesFirebase) FirestoreReviewRepository() else DemoReviewRepository()
     val campaigns: CampaignRepository = if (usesFirebase) FirestoreCampaignRepository() else DemoCampaignRepository()
     val cart = CartRepository()
-    val favorites = FavoritesRepository()
+    val favorites = FavoritesRepository(context.getSharedPreferences("favorites", Context.MODE_PRIVATE))
+    val chats: ChatHistoryRepository = if (usesFirebase) FirestoreChatHistoryRepository() else DemoChatHistoryRepository()
+    val testData: TestDataRepository = if (usesFirebase) FirestoreTestDataRepository() 
+        else DemoTestDataRepository(catalog as DemoCatalogRepository, orders as DemoOrderRepository, users as DemoUserAdminRepository)
 }
 

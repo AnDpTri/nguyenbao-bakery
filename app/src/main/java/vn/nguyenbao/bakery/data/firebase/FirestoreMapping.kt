@@ -1,5 +1,8 @@
 package vn.nguyenbao.bakery.data.firebase
 
+import vn.nguyenbao.bakery.domain.model.ChatMessage
+import vn.nguyenbao.bakery.domain.model.ChatSession
+import vn.nguyenbao.bakery.domain.model.ProductSuggestion
 import vn.nguyenbao.bakery.domain.model.VoucherKind
 
 import vn.nguyenbao.bakery.domain.model.Campaign
@@ -30,8 +33,9 @@ import vn.nguyenbao.bakery.domain.model.UserProfile
  *   users/{uid}          name, email, phone, address, role
  *   categories/{id}      label, imageKey, order
  *   products/{id}        name, categoryId, price, sized, unit, description, rating, sold,
- *                        bestSeller, imageKey, imageUrl, available
+ *                        bestSeller, imageKey, imageUrl, available, ingredients, createdAt
  *   orders/{id}          userId, customerName, ..., status, lines[], custom{}
+ *   chats/{uid}/sessions/{id}   title, createdAt, updatedAt, messages[]   (lịch sử tư vấn)
  *   counters/orders      nextOrder, nextCustom   (cấp mã đơn DHxxxx / YC0xxx)
  */
 
@@ -44,6 +48,8 @@ object Col {
     const val SETTINGS = "settings"
     const val REVIEWS = "reviews"
     const val CAMPAIGNS = "campaigns"
+    const val CHATS = "chats"
+    const val SESSIONS = "sessions"
 }
 
 private fun DocumentSnapshot.str(k: String) = getString(k).orEmpty()
@@ -73,12 +79,14 @@ fun DocumentSnapshot.toProduct(): Product = Product(
     sized = getBoolean("sized") ?: false, unit = str("unit"), description = str("description"),
     rating = getDouble("rating") ?: 5.0, sold = long("sold").toInt(), bestSeller = getBoolean("bestSeller") ?: false,
     imageKey = str("imageKey"), imageUrl = str("imageUrl"), available = getBoolean("available") ?: true,
+    ingredients = str("ingredients"), createdAt = long("createdAt"),
 )
 
 fun Product.toMap(): Map<String, Any> = mapOf(
     "name" to name, "categoryId" to categoryId, "price" to price, "sized" to sized, "unit" to unit,
     "description" to description, "rating" to rating, "sold" to sold, "bestSeller" to bestSeller,
     "imageKey" to imageKey, "imageUrl" to imageUrl, "available" to available,
+    "ingredients" to ingredients, "createdAt" to createdAt,
 )
 
 fun OrderLine.toMap(): Map<String, Any> = mapOf(
@@ -164,4 +172,28 @@ fun DocumentSnapshot.toCampaign(): Campaign = Campaign(
 fun Campaign.toMap(): Map<String, Any> = mapOf(
     "title" to title, "detail" to detail, "kind" to kind.name, "value" to value, "maxOff" to maxOff,
     "minOrder" to minOrder, "expiresAt" to expiresAt, "active" to active,
+)
+
+// ----- Lịch sử tư vấn
+
+fun ChatMessage.toMap(): Map<String, Any> = mapOf(
+    "fromUser" to fromUser, "text" to text, "customOrder" to suggestCustomOrder, "source" to source,
+    "products" to suggestions.map { mapOf("id" to it.productId, "size" to it.sizeIndex) },
+)
+
+fun ChatSession.toMap(): Map<String, Any> = mapOf(
+    "title" to title, "createdAt" to createdAt, "updatedAt" to updatedAt,
+    "messages" to messages.takeLast(ChatSession.MAX_MESSAGES).map { it.toMap() },
+)
+
+fun DocumentSnapshot.toChatSession(): ChatSession = ChatSession(
+    id = id, title = str("title"), createdAt = long("createdAt"), updatedAt = long("updatedAt"),
+    messages = (get("messages") as? List<*>).orEmpty().mapNotNull { it as? Map<*, *> }.map { m ->
+        ChatMessage(
+            fromUser = m["fromUser"] == true, text = m.str("text"),
+            suggestions = (m["products"] as? List<*>).orEmpty().mapNotNull { it as? Map<*, *> }
+                .map { ProductSuggestion(it.str("id"), it.long("size").toInt()) },
+            suggestCustomOrder = m["customOrder"] == true, source = m.str("source"),
+        )
+    },
 )

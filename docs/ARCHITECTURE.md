@@ -12,7 +12,7 @@ App Android một module (`app`), viết bằng Kotlin + Jetpack Compose, kiến
 ┌──────────── domain ───────────▼──────┐
 │  model/ (dữ liệu, quy tắc giá)       │
 │  repository/ (interface: Auth, Catalog, Order,
-│               Advisor, Promo, Model3D)│
+│               Advisor, ChatHistory, Promo…)│
 └───────────────────────────────▲──────┘
                                 │ triển khai
 ┌──────────── data ─────────────┴──────┐
@@ -41,6 +41,7 @@ App Android một module (`app`), viết bằng Kotlin + Jetpack Compose, kiến
 - **Đặt bánh có sẵn:** Home → Detail → Cart → `OrderRepository.placeOrder` (Firestore transaction tăng `counters/orders`) → Orders.
 - **Đặt bánh riêng:** Chat với trợ lý (`AdvisorRepository.customOrderAgent`, Gemini JSON) điền `CustomForm` → tạo ảnh (`generateCakeImage`) → khách bấm "Dựng 3D" (`Model3DRepository` → Cloudflare Worker → Tripo → GLB 3 mức chi tiết) → gửi yêu cầu → quản trị báo giá.
 - **Trình xem 3D:** `ui.custom.Model3DViewer` (WebView + model-viewer đóng gói trong `assets/viewer`), tự chọn mức chi tiết theo FPS; mô hình mẫu trong `assets/models` + bản gốc trên Firebase Hosting; mô hình khách dựng lưu ở `cacheDir/models` (Android tự dọn).
+- **Tư vấn AI:** `GeminiAdvisor` gửi thực đơn đang bán + câu hỏi, nhận JSON mã món; `AdvisorGuards` bỏ món vượt ngân sách hoặc có chất khách dị ứng; `ChatHistoryRepository` lưu vào `chats/{uid}/sessions`.
 
 ## 4. Bảo mật
 
@@ -58,7 +59,7 @@ App Android một module (`app`), viết bằng Kotlin + Jetpack Compose, kiến
 ## 6. Build và kiểm thử
 
 ```powershell
-.\gradlew.bat testDebugUnitTest   # 25 bài kiểm thử đơn vị
+.\gradlew.bat testDebugUnitTest   # kiểm thử đơn vị
 .\gradlew.bat assembleDebug       # APK: app/build/outputs/apk/debug/
 ```
 Backend: `firebase/` (deploy bằng Firebase CLI, xem `../docs/proposals/bat_3D_tra_phi.md` ở thư mục đồ án).

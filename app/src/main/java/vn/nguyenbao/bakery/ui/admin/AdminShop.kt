@@ -84,9 +84,11 @@ fun ShopHubScreen(contentPadding: PaddingValues, onOpen: (String) -> Unit) {
         Column(Modifier.verticalScroll(rememberScrollState()).padding(18.dp).padding(bottom = contentPadding.calculateBottomPadding()),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             HubItem(Ico.Store, "Cài đặt tiệm", "Số điện thoại, giờ mở cửa, phí giao, tài khoản nhận cọc, tạm nghỉ") { onOpen("settings") }
+            HubItem(Ico.Grid, "Danh mục bánh", "Thêm, đổi tên, sắp thứ tự, xoá danh mục trống") { onOpen("categories") }
             HubItem(Ico.Users, "Khách hàng", "Lịch sử mua, khách hủy nhiều, chặn đặt hàng, thêm nhân viên") { onOpen("customers") }
             HubItem(Ico.Tag, "Voucher theo mã", "Tạo mã giảm giá để khách nhập và nhận vào ví") { onOpen("campaigns") }
             HubItem(Ico.Star, "Đánh giá của khách", "Xem cảm nhận sau khi nhận bánh, ẩn đánh giá spam") { onOpen("reviews") }
+            HubItem(Ico.Receipt, "Dữ liệu thử nghiệm", "Nạp hoặc gỡ bộ bánh, đơn, khách giả để kiểm thử") { onOpen("testdata") }
         }
     }
 }

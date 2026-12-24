@@ -1,5 +1,6 @@
 package vn.nguyenbao.bakery.data.local
 
+import android.content.SharedPreferences
 import java.util.UUID
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -45,9 +46,12 @@ class CartRepository {
     fun setAddress(text: String) { _address.value = text }
 }
 
-/** Danh sách bánh yêu thích của khách trong phiên dùng app (nút trái tim trên thẻ bánh). */
-class FavoritesRepository {
-    private val _ids = MutableStateFlow<Set<String>>(emptySet())
+/** Danh sách bánh yêu thích (nút trái tim trên thẻ bánh), nhớ trên máy sau khi tắt app. */
+class FavoritesRepository(private val prefs: SharedPreferences? = null) {
+    private val _ids = MutableStateFlow<Set<String>>(prefs?.getStringSet("ids", null)?.toSet().orEmpty())
     val ids: StateFlow<Set<String>> = _ids.asStateFlow()
-    fun toggle(productId: String) = _ids.update { if (productId in it) it - productId else it + productId }
+    fun toggle(productId: String) {
+        _ids.update { if (productId in it) it - productId else it + productId }
+        prefs?.edit()?.putStringSet("ids", _ids.value)?.apply()
+    }
 }

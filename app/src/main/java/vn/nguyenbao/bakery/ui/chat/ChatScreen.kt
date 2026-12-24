@@ -1,5 +1,13 @@
 package vn.nguyenbao.bakery.ui.chat
 
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.foundation.lazy.items
+import androidx.compose.ui.graphics.Color
+import vn.nguyenbao.bakery.ui.components.BakeryCard
+import vn.nguyenbao.bakery.ui.components.EmptyState
+import vn.nguyenbao.bakery.ui.components.Ellipsis
+import vn.nguyenbao.bakery.util.TimeUtil
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
@@ -80,12 +88,13 @@ private val quickQuestions = listOf("Bánh cho 10 người, tầm 400k", "Bánh 
 
 @Composable
 fun ChatScreen(onBack: () -> Unit, onOpenProduct: (String, Int) -> Unit, onCustomOrder: () -> Unit) {
-    val vm = appViewModel { ChatViewModel(it.advisor, it.catalog, it.auth) }
+    val vm = appViewModel { ChatViewModel(it.advisor, it.catalog, it.auth, it.chats) }
     val products by vm.products.collectAsStateWithLifecycle()
     val c = Bakery.colors
     val list = rememberLazyListState()
     LaunchedEffect(vm.messages.size, vm.typing) { list.animateScrollToItem((vm.messages.size + if (vm.typing) 1 else 0).coerceAtLeast(1) - 1) }
 
+    if (vm.historyOpen) HistorySheet(vm)
     Column(Modifier.fillMaxSize().background(c.background).imePadding()) {
         SeasonFrame(Modifier.statusBarsPadding()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -98,6 +107,9 @@ fun ChatScreen(onBack: () -> Unit, onOpenProduct: (String, Int) -> Unit, onCusto
                 Text("Tư vấn chọn bánh", style = Bakery.type.title)
                 Text("● Gợi ý từ tủ bánh hôm nay", style = Bakery.type.muted.copy(fontSize = 12.sp), color = c.ok)
             }
+            IconCircleButton(Ico.Clock, "Lịch sử tư vấn", { vm.historyOpen = true })
+            Spacer(Modifier.width(8.dp))
+            IconCircleButton(Ico.Plus, "Cuộc trò chuyện mới", vm::startNew)
         }
         }
         LazyColumn(Modifier.weight(1f), state = list, contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -120,6 +132,32 @@ fun ChatScreen(onBack: () -> Unit, onOpenProduct: (String, Int) -> Unit, onCusto
             )
             Spacer(Modifier.width(10.dp))
             IconCircleButton(Ico.Send, "Gửi", { vm.send() }, background = c.primary, tint = c.onPrimary, border = false)
+        }
+    }
+}
+
+/** Danh sách các cuộc tư vấn đã lưu: chạm để xem lại và hỏi tiếp. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun HistorySheet(vm: ChatViewModel) {
+    val c = Bakery.colors
+    val sessions by vm.sessions.collectAsStateWithLifecycle()
+    ModalBottomSheet(onDismissRequest = { vm.historyOpen = false }, containerColor = c.background) {
+        Text("Lịch sử tư vấn", style = Bakery.type.h1, modifier = Modifier.padding(horizontal = 18.dp))
+        if (sessions.isEmpty()) EmptyState(Ico.Chat, "Bạn chưa có cuộc tư vấn nào. Hỏi trợ lý một câu, cuộc trò chuyện sẽ được lưu ở đây.")
+        LazyColumn(contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            items(sessions, key = { it.id }) { s ->
+                BakeryCard(padding = PaddingValues(start = 14.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), onClick = { vm.open(s) },
+                    background = if (s.id == vm.sessionId) c.accentSoft else c.surface) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f)) {
+                            Ellipsis(s.title, Bakery.type.title)
+                            Text("${TimeUtil.receiveLabel(s.updatedAt)} · ${s.messages.count { it.fromUser }} câu hỏi", style = Bakery.type.muted, color = c.muted)
+                        }
+                        IconCircleButton(Ico.Trash, "Xoá cuộc tư vấn ${s.title}", { vm.delete(s) }, border = false, background = Color.Transparent, tint = c.muted)
+                    }
+                }
+            }
         }
     }
 }

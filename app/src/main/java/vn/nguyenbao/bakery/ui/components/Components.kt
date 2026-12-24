@@ -357,7 +357,7 @@ fun StatusBadge(status: OrderStatus, isCustom: Boolean = false) {
         OrderStatus.WAITING -> c.warnSoft to c.warn
         OrderStatus.QUOTED -> c.accentSoft to c.accentInk
         OrderStatus.IN_PROGRESS -> c.soft to c.primary
-        OrderStatus.READY -> c.infoSoft to c.info
+        OrderStatus.READY, OrderStatus.DELIVERING -> c.infoSoft to c.info
         OrderStatus.DONE -> c.okSoft to c.ok
         OrderStatus.CANCELLED -> c.badSoft to c.bad
     }

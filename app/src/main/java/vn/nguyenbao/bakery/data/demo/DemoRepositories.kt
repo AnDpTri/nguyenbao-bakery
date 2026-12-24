@@ -21,6 +21,7 @@ import vn.nguyenbao.bakery.domain.repository.NewCustomRequest
 import vn.nguyenbao.bakery.domain.repository.NewOrder
 import vn.nguyenbao.bakery.domain.repository.OrderRepository
 import vn.nguyenbao.bakery.data.seed.SeedData
+import vn.nguyenbao.bakery.data.seed.TestData
 import vn.nguyenbao.bakery.util.TimeUtil
 
 /*
@@ -90,6 +91,9 @@ class DemoAuthRepository : AuthRepository {
     }
 
     override suspend fun deleteAccount(): Result<Unit> { _current.value = null; return Result.success(Unit) }
+    override val hasPassword: Boolean get() = false
+    override suspend fun changePassword(current: String, new: String): Result<Unit> =
+        Result.failure(IllegalStateException("Bản demo không có mật khẩu."))
 
     /** Danh sách người dùng mẫu cho màn quản lý khách hàng (bản demo) */
     fun demoUsers(): List<UserProfile> = users.toList()
@@ -99,7 +103,13 @@ class DemoAuthRepository : AuthRepository {
 
 class DemoCatalogRepository : CatalogRepository {
     private val _products = MutableStateFlow(SeedData.products)
-    override val categories: Flow<List<Category>> = MutableStateFlow(SeedData.categories)
+    private val _categories = MutableStateFlow(SeedData.categories)
+    internal fun setTestData(on: Boolean) {
+        _products.update { l -> l.filterNot { it.id.startsWith(TestData.PREFIX) } + if (on) TestData.products else emptyList() }
+        _categories.update { l -> l.filterNot { it.id.startsWith(TestData.PREFIX) } + if (on) TestData.categories else emptyList() }
+    }
+    internal fun testCount() = _products.value.count { it.id.startsWith(TestData.PREFIX) } to _categories.value.count { it.id.startsWith(TestData.PREFIX) }
+    override val categories: Flow<List<Category>> = _categories.map { l -> l.sortedBy { it.order } }
     override val products: Flow<List<Product>> = _products.asStateFlow()
 
     override suspend fun saveProduct(product: Product): Result<Unit> {
@@ -119,6 +129,18 @@ class DemoCatalogRepository : CatalogRepository {
         return Result.success(Unit)
     }
 
+    override suspend fun saveCategories(list: List<Category>): Result<Unit> {
+        val ids = list.map { it.id }.toSet()
+        _categories.update { old -> old.filterNot { it.id in ids } + list }
+        return Result.success(Unit)
+    }
+    override suspend fun deleteCategory(categoryId: String): Result<Unit> {
+        if (_products.value.any { it.categoryId == categoryId })
+            return Result.failure(IllegalStateException("Danh mục còn sản phẩm, chuyển hoặc xoá các món đó trước."))
+        _categories.update { l -> l.filterNot { it.id == categoryId } }
+        return Result.success(Unit)
+    }
+
     override suspend fun seedSampleMenu(): Result<Int> = Result.success(0)
 
     /** Demo: dùng luôn ảnh trong máy, không tải lên đâu cả. */
@@ -127,6 +149,9 @@ class DemoCatalogRepository : CatalogRepository {
 
 class DemoOrderRepository : OrderRepository {
     private val orders = MutableStateFlow(SeedData.orders())
+    internal fun setTestData(on: Boolean) =
+        orders.update { l -> l.filterNot { it.id.startsWith(TestData.ORDER_PREFIX) } + if (on) TestData.orders() else emptyList() }
+    internal fun testCount() = orders.value.count { it.id.startsWith(TestData.ORDER_PREFIX) }
     private var nextOrder = SeedData.NEXT_ORDER_NUMBER
     private var nextCustom = SeedData.NEXT_CUSTOM_NUMBER
 
@@ -191,21 +216,12 @@ class DemoOrderRepository : OrderRepository {
         val o = orders.value.firstOrNull { it.id == orderId }
         if (o != null && o.isCustom && o.status == OrderStatus.WAITING)
             return Result.failure(IllegalStateException("Đơn đặt riêng cần gửi báo giá trước"))
-        return change(orderId, setOf(OrderStatus.WAITING, OrderStatus.IN_PROGRESS, OrderStatus.READY)) {
-            val next = nextStatus(it.status)
+        return change(orderId, setOf(OrderStatus.WAITING, OrderStatus.IN_PROGRESS, OrderStatus.READY, OrderStatus.DELIVERING)) {
+            val next = it.status.next(it.delivery) ?: it.status
             it.copy(status = next, completedAt = if (next == OrderStatus.DONE) TimeUtil.now() else it.completedAt)
         }
     }
 
     override suspend fun reject(orderId: String, reason: String) =
         change(orderId, setOf(OrderStatus.WAITING, OrderStatus.QUOTED)) { it.copy(status = OrderStatus.CANCELLED, quoteNote = reason.trim(), cancelReason = reason.trim(), cancelledBy = "shop") }
-
-    companion object {
-        fun nextStatus(s: OrderStatus) = when (s) {
-            OrderStatus.WAITING -> OrderStatus.IN_PROGRESS
-            OrderStatus.IN_PROGRESS -> OrderStatus.READY
-            OrderStatus.READY -> OrderStatus.DONE
-            else -> s
-        }
-    }
 }

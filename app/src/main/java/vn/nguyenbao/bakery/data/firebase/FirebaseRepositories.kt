@@ -1,5 +1,6 @@
 package vn.nguyenbao.bakery.data.firebase
 
+import com.google.firebase.firestore.Source
 import vn.nguyenbao.bakery.domain.model.SavedAddress
 
 import com.google.firebase.auth.GoogleAuthProvider
@@ -185,12 +186,33 @@ class FirebaseAuthRepository(
 
     override suspend fun deleteAccount(): Result<Unit> = attempt {
         val fu = auth.currentUser ?: error("Bạn chưa đăng nhập.")
-        // Xoá tài khoản đăng nhập trước: nếu Firebase đòi đăng nhập lại thì hồ sơ vẫn còn nguyên
-        try { fu.delete().await() } catch (e: com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException) {
-            error("Vì an toàn, bạn đăng xuất rồi đăng nhập lại, sau đó xoá tài khoản ngay.")
+        // Dữ liệu phải xoá khi còn đăng nhập (xoá tài khoản xong thì luật Firestore không cho xoá nữa).
+        // Firebase chỉ cho xoá tài khoản khi vừa đăng nhập, nên kiểm tra trước để không xoá dở dang.
+        val relogin = "Vì an toàn, bạn đăng xuất rồi đăng nhập lại, sau đó xoá tài khoản ngay."
+        if (TimeUtil.now() - (fu.metadata?.lastSignInTimestamp ?: 0) > 4 * 60_000) error(relogin)
+        val userRef = db.collection(Col.USERS).document(fu.uid)
+        val profile = userRef.get().await().data
+        val chats = db.collection(Col.CHATS).document(fu.uid).collection(Col.SESSIONS)
+        chats.get().await().documents.forEach { it.reference.delete().await() }
+        db.collection("promos").document(fu.uid).delete().await()
+        profileListener?.remove(); profileListener = null
+        userRef.delete().await()
+        try { fu.delete().await() } catch (e: Exception) {
+            if (profile != null) runCatching { userRef.set(profile).await() } // chưa xoá được tài khoản thì trả lại hồ sơ
+            if (e is com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException) error(relogin) else throw e
         }
-        runCatching { db.collection(Col.USERS).document(fu.uid).delete().await() }
-        runCatching { db.collection("promos").document(fu.uid).delete().await() }
+        Unit
+    }
+
+    override val hasPassword: Boolean
+        get() = auth.currentUser?.providerData.orEmpty().any { it.providerId == EmailAuthProvider.PROVIDER_ID }
+
+    override suspend fun changePassword(current: String, new: String): Result<Unit> = attempt {
+        val fu = auth.currentUser ?: error("Bạn chưa đăng nhập.")
+        val email = fu.email ?: error("Tài khoản này không dùng mật khẩu.")
+        try { fu.reauthenticate(EmailAuthProvider.getCredential(email, current)).await() }
+        catch (e: FirebaseAuthInvalidCredentialsException) { error("Mật khẩu hiện tại chưa đúng.") }
+        fu.updatePassword(new).await()
         Unit
     }
 
@@ -228,6 +250,19 @@ class FirestoreCatalogRepository(
 
     override suspend fun deleteProduct(productId: String): Result<Unit> = attempt {
         db.collection(Col.PRODUCTS).document(productId).delete().await(); Unit
+    }
+
+    override suspend fun saveCategories(list: List<Category>): Result<Unit> = attempt {
+        val batch = db.batch()
+        list.forEach { batch.set(db.collection(Col.CATEGORIES).document(it.id), it.toMap()) }
+        batch.commit().await(); Unit
+    }
+
+    override suspend fun deleteCategory(categoryId: String): Result<Unit> = attempt {
+        // Hỏi thẳng máy chủ, không tin số đếm đang hiện trên màn hình
+        val left = db.collection(Col.PRODUCTS).whereEqualTo("categoryId", categoryId).limit(1).get(Source.SERVER).await()
+        if (!left.isEmpty) error("Danh mục còn sản phẩm, chuyển hoặc xoá các món đó trước.")
+        db.collection(Col.CATEGORIES).document(categoryId).delete().await(); Unit
     }
 
     override suspend fun uploadProductImage(productId: String, localUri: String): Result<String> = attempt {
@@ -360,12 +395,8 @@ class FirestoreOrderRepository(
         db.runTransaction { tx ->
             val o = tx.get(ref).toOrder()
             if (o.isCustom && o.status == OrderStatus.WAITING) throw IllegalStateException("Đơn đặt riêng cần gửi báo giá trước")
-            val next = when (o.status) {
-                OrderStatus.WAITING -> OrderStatus.IN_PROGRESS
-                OrderStatus.IN_PROGRESS -> OrderStatus.READY
-                OrderStatus.READY -> OrderStatus.DONE
-                else -> throw IllegalStateException("Đơn $orderId đang ở trạng thái ${o.status.label}")
-            }
+            val next = o.status.next(o.delivery)
+                ?: throw IllegalStateException("Đơn $orderId đang ở trạng thái ${o.status.label}")
             val fields = mutableMapOf<String, Any>("status" to next.name)
             if (next == OrderStatus.DONE) fields["completedAt"] = TimeUtil.now()
             tx.update(ref, fields)

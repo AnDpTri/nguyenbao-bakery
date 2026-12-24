@@ -1,5 +1,8 @@
 package vn.nguyenbao.bakery.ui.home
 
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.animation.animateContentSize
 
 import androidx.compose.runtime.derivedStateOf
@@ -113,12 +116,25 @@ import vn.nguyenbao.bakery.ui.theme.BakeryShapes
 /** Lọc nhanh trên trang chủ (giống mục "Chọn nhanh" của các trang bán bánh). */
 enum class QuickFilter(val label: String) { BEST("Bán chạy"), UNDER_300("Dưới 300k"), FAVORITE("Đã lưu") }
 
+/** Thứ tự danh sách bánh. */
+enum class SortBy(val label: String) { SOLD("Bán chạy nhất"), NEW("Mới nhất"), PRICE_UP("Giá thấp đến cao"), PRICE_DOWN("Giá cao đến thấp") }
+
+/** Khoảng giá (tính theo giá thấp nhất của món), [max] không tính vào khoảng. */
+enum class PriceRange(val label: String, val min: Long, val max: Long) {
+    ANY("Mọi mức giá", 0, Long.MAX_VALUE),
+    LOW("Dưới 100k", 0, 100_000),
+    MID("100k đến 300k", 100_000, 300_001),
+    HIGH("Trên 300k", 300_001, Long.MAX_VALUE),
+}
+
 data class HomeUiState(
     val greetingName: String = "",
     val categories: List<Category> = emptyList(),
     val selectedCategory: String = ALL,
     val query: String = "",
     val quick: QuickFilter? = null,
+    val sort: SortBy = SortBy.SOLD,
+    val price: PriceRange = PriceRange.ANY,
     val favorites: Set<String> = emptySet(),
     /** 3 mẫu bán nhiều nhất, tính từ số đã bán */
     val bestIds: Set<String> = emptySet(),
@@ -188,11 +204,18 @@ fun HomeScreen(
                     Image(painterResource(vn.nguyenbao.bakery.R.drawable.deco_title_noel), null, Modifier.padding(start = 8.dp, bottom = 4.dp).height(20.dp))
             }
         }
+        item(span = full) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                PickerChip("Sắp xếp", s.sort.label, s.sort != SortBy.SOLD, SortBy.entries.map { it.label }, s.sort.ordinal) { vm.setSort(SortBy.entries[it]) }
+                PickerChip("Khoảng giá", s.price.label, s.price != PriceRange.ANY, PriceRange.entries.map { it.label }, s.price.ordinal) { vm.setPrice(PriceRange.entries[it]) }
+            }
+        }
         if (s.loading) items(4) { ShimmerCard() }
         else if (s.products.isEmpty()) item(span = full) {
             EmptyState(if (s.quick == QuickFilter.FAVORITE) Ico.Heart else Ico.Search, when {
                 s.quick == QuickFilter.FAVORITE -> "Bạn chưa lưu mẫu bánh nào. Bấm biểu tượng trái tim ở mẫu bạn thích để lưu lại tại đây."
                 s.query.isNotBlank() -> "Không tìm thấy “${s.query.trim()}”"
+                s.price != PriceRange.ANY || s.quick != null -> "Chưa có bánh khớp bộ lọc, bạn thử nới khoảng giá"
                 else -> "Chưa có bánh trong mục này"
             })
         }
@@ -211,6 +234,24 @@ fun HomeScreen(
     }
     // Dải nền sau thanh trạng thái để nội dung cuộn không đè lên giờ, pin
     Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(c.background))
+    }
+}
+
+/** Chip mở danh sách lựa chọn; đang khác mặc định thì tô đậm và hiện lựa chọn hiện tại. */
+@Composable
+private fun PickerChip(title: String, current: String, active: Boolean, options: List<String>, selected: Int, onPick: (Int) -> Unit) {
+    val c = Bakery.colors
+    var open by remember { mutableStateOf(false) }
+    Box {
+        Chip((if (active) current else title) + "  ▾", active, { open = true })
+        DropdownMenu(open, { open = false }, containerColor = c.surface) {
+            options.forEachIndexed { i, o ->
+                DropdownMenuItem(
+                    text = { Text(o, style = Bakery.type.body.copy(fontWeight = if (i == selected) FontWeight.Bold else FontWeight.Normal), color = c.text) },
+                    onClick = { open = false; onPick(i) },
+                    trailingIcon = { if (i == selected) BIcon(Ico.Check, size = 16.dp, tint = c.accentInk) })
+            }
+        }
     }
 }
 

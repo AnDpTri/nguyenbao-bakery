@@ -1,5 +1,8 @@
 package vn.nguyenbao.bakery.ui.admin
 
+import java.time.LocalDate
+import java.time.YearMonth
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.runtime.remember
 
 import vn.nguyenbao.bakery.ui.components.ChipGroup
@@ -177,6 +180,19 @@ fun AdminHomeScreen(onOpenOrders: (Int) -> Unit, onAccount: () -> Unit, onMessag
                     KeyValueCol("Trung bình mỗi đơn", if (rs.avg > 0) rs.avg.vnd() else "—", Modifier.weight(1f))
                     KeyValueCol("Tỉ lệ hủy", "${rs.cancelRate}% (${rs.cancelled}/${rs.total})", Modifier.weight(1f))
                 }
+                val byStatus = remember(allOrders) { allOrders.groupingBy { it.status }.eachCount() }
+                val most = (byStatus.values.maxOrNull() ?: 0).coerceAtLeast(1)
+                Text("Đơn theo trạng thái", style = Bakery.type.label, modifier = Modifier.padding(top = 12.dp, bottom = 2.dp))
+                OrderStatus.entries.forEach { st ->
+                    val n = byStatus[st] ?: 0
+                    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(st.label, style = Bakery.type.muted, color = c.muted, modifier = Modifier.width(104.dp), maxLines = 1)
+                        Box(Modifier.weight(1f).height(8.dp)) {
+                            if (n > 0) Box(Modifier.fillMaxWidth(n.toFloat() / most).fillMaxHeight().clip(RoundedCornerShape(4.dp)).background(c.accent))
+                        }
+                        Text("$n", style = Bakery.type.label, modifier = Modifier.width(36.dp), textAlign = TextAlign.End)
+                    }
+                }
                 if (rs.top.isNotEmpty()) {
                     Text("Bán chạy ${rs.label}", style = Bakery.type.label, modifier = Modifier.padding(top = 12.dp, bottom = 2.dp))
                     rs.top.forEachIndexed { i, t ->
@@ -204,6 +220,62 @@ fun AdminHomeScreen(onOpenOrders: (Int) -> Unit, onAccount: () -> Unit, onMessag
                         StatusBadge(o.status, o.isCustom)
                     }
                 }
+            }
+            MonthCalendar(allOrders)
+        }
+    }
+}
+
+/** Lịch tháng: mỗi ngày hiện số đơn cần giao/nhận; chạm vào ngày để xem các đơn đó. Không tính đơn đã huỷ. */
+@Composable
+private fun MonthCalendar(orders: List<Order>) {
+    val c = Bakery.colors
+    val today = remember { TimeUtil.today() }
+    var month by remember { mutableStateOf(YearMonth.from(today)) }
+    var picked by remember { mutableStateOf(today) }
+    val byDay = remember(orders) { orders.filter { it.receiveAt > 0 && it.status != OrderStatus.CANCELLED }.groupBy { TimeUtil.dateOf(it.receiveAt) } }
+    BakeryCard {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Lịch đơn tháng ${month.monthValue}/${month.year}", style = Bakery.type.title, modifier = Modifier.weight(1f))
+            TextLink("‹ Trước", { month = month.minusMonths(1) }); Text("   ")
+            TextLink("Sau ›", { month = month.plusMonths(1) })
+        }
+        Row(Modifier.fillMaxWidth().padding(top = 6.dp)) {
+            listOf("T2", "T3", "T4", "T5", "T6", "T7", "CN").forEach {
+                Text(it, style = Bakery.type.muted, color = c.muted, textAlign = TextAlign.Center, modifier = Modifier.weight(1f))
+            }
+        }
+        val lead = month.atDay(1).dayOfWeek.value - 1
+        val cells = List<LocalDate?>(lead) { null } + (1..month.lengthOfMonth()).map { month.atDay(it) }
+        cells.chunked(7).forEach { week ->
+            Row(Modifier.fillMaxWidth()) {
+                (week + List(7 - week.size) { null }).forEach { d ->
+                    val n = d?.let { byDay[it]?.size } ?: 0
+                    val on = d != null && d == picked
+                    Column(Modifier.weight(1f).height(44.dp).padding(2.dp).clip(RoundedCornerShape(10.dp))
+                        .background(when { on -> c.primary; d == today -> c.accentSoft; else -> Color.Transparent })
+                        .then(if (d != null) Modifier.clickable(onClickLabel = "Ngày ${d.dayOfMonth}, $n đơn") { picked = d } else Modifier),
+                        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+                        if (d != null) {
+                            Text("${d.dayOfMonth}", style = Bakery.type.body, color = if (on) c.onPrimary else c.text)
+                            Text(if (n > 0) "$n đơn" else "", style = Bakery.type.muted.copy(fontSize = 10.sp, lineHeight = 12.sp),
+                                color = if (on) c.heroGold else c.accentInk, maxLines = 1)
+                        }
+                    }
+                }
+            }
+        }
+        Text("Ngày ${TimeUtil.shortDate(picked)}", style = Bakery.type.label, modifier = Modifier.padding(top = 10.dp, bottom = 4.dp))
+        val list = byDay[picked].orEmpty().sortedBy { it.receiveAt }
+        if (list.isEmpty()) Text("Không có đơn trong ngày này.", style = Bakery.type.muted, color = c.muted)
+        list.forEach { o ->
+            Row(Modifier.fillMaxWidth().padding(vertical = 5.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(TimeUtil.timeLabel(o.receiveAt), style = Bakery.type.label, color = c.primary, modifier = Modifier.width(48.dp))
+                Column(Modifier.weight(1f).padding(end = 8.dp)) {
+                    Ellipsis("${o.id} · ${o.summary}", Bakery.type.body.copy(fontSize = 13.sp))
+                    Ellipsis(o.customerName, Bakery.type.muted, c.muted)
+                }
+                StatusBadge(o.status, o.isCustom)
             }
         }
     }

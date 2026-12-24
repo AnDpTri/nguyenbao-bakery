@@ -41,6 +41,7 @@ class NotificationsViewModel(auth: AuthRepository, orders: OrderRepository) : Vi
             OrderStatus.IN_PROGRESS -> OrderNotice(o.id, "Đơn $code đang được làm", "Thợ bánh đã bắt đầu làm bánh cho bạn.", time, false)
             OrderStatus.READY -> OrderNotice(o.id, "Đơn $code đã làm xong",
                 if (o.delivery == DeliveryMethod.SHIP) "Bánh sẽ được giao tới địa chỉ của bạn." else "Bánh đã sẵn sàng, mời bạn ghé tiệm nhận.", time, false)
+            OrderStatus.DELIVERING -> OrderNotice(o.id, "Đơn $code đang được giao", "Bánh đang trên đường tới bạn, giữ điện thoại để nhận bánh nhé.", time, false)
             OrderStatus.DONE -> OrderNotice(o.id, "Đơn $code đã hoàn thành", "Cảm ơn bạn đã đặt bánh ở Nguyên Bảo.", time, false)
             OrderStatus.CANCELLED -> OrderNotice(o.id, "Đơn $code đã hủy", o.note.ifBlank { "Đơn không còn hiệu lực." }, time, false)
         }

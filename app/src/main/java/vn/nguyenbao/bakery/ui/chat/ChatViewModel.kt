@@ -1,5 +1,11 @@
 package vn.nguyenbao.bakery.ui.chat
 
+import android.util.Log
+import java.util.UUID
+import kotlinx.coroutines.flow.flowOf
+import vn.nguyenbao.bakery.domain.model.ChatSession
+import vn.nguyenbao.bakery.domain.repository.ChatHistoryRepository
+import vn.nguyenbao.bakery.util.TimeUtil
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -72,16 +78,56 @@ import vn.nguyenbao.bakery.ui.components.appearIn
 import vn.nguyenbao.bakery.ui.theme.Bakery
 import vn.nguyenbao.bakery.ui.theme.BakeryShapes
 
-class ChatViewModel(private val advisor: AdvisorRepository, private val catalog: CatalogRepository, private val auth: AuthRepository) : ViewModel() {
+class ChatViewModel(private val advisor: AdvisorRepository, private val catalog: CatalogRepository, private val auth: AuthRepository,
+                    private val chats: ChatHistoryRepository) : ViewModel() {
     val messages = mutableStateListOf<ChatMessage>()
     var draft by mutableStateOf("")
     var typing by mutableStateOf(false); private set
     val products = catalog.products.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val sourceName get() = advisor.sourceName
 
-    init {
+    private val uid = auth.currentUser.value?.uid
+    /** Các cuộc tư vấn đã lưu của khách, mới nhất trước */
+    val sessions = (if (uid == null) flowOf(emptyList()) else chats.sessions(uid))
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    var historyOpen by mutableStateOf(false)
+    var sessionId by mutableStateOf(newId()); private set
+    private var startedAt = 0L
+
+    init { startNew() }
+
+    private fun newId() = UUID.randomUUID().toString()
+
+    fun startNew() {
+        if (typing) return
+        sessionId = newId(); startedAt = 0; historyOpen = false
         val name = auth.currentUser.value?.shortName?.takeIf { it.isNotBlank() }
+        messages.clear()
         messages += ChatMessage(false, CopyPool.chatHelloFor(name))
+    }
+
+    /** Mở lại cuộc tư vấn cũ, hỏi tiếp được ngay trong đó. */
+    fun open(s: ChatSession) {
+        if (typing) return
+        sessionId = s.id; startedAt = s.createdAt; historyOpen = false
+        messages.clear(); messages.addAll(s.messages)
+    }
+
+    fun delete(s: ChatSession) {
+        val u = uid ?: return
+        if (typing && s.id == sessionId) return // đang chờ trả lời thì lưu lại ngay sau đó, xoá sẽ không có tác dụng
+        viewModelScope.launch { chats.delete(u, s.id) }
+        if (s.id == sessionId) { val keep = historyOpen; startNew(); historyOpen = keep }
+    }
+
+    /** Lưu sau mỗi lượt. Chỉ lưu khi khách đã hỏi; lỗi mạng thì Firestore tự gửi lại khi có mạng. */
+    private fun persist() {
+        val u = uid ?: return
+        val first = messages.firstOrNull { it.fromUser } ?: return
+        val now = TimeUtil.now()
+        if (startedAt == 0L) startedAt = now
+        val s = ChatSession(sessionId, first.text.take(ChatSession.TITLE_MAX), startedAt, now, messages.toList())
+        viewModelScope.launch { chats.save(u, s).onFailure { Log.w("Chat", "Chưa lưu được lịch sử tư vấn", it) } }
     }
 
     fun send(text: String = draft) {
@@ -90,11 +136,13 @@ class ChatViewModel(private val advisor: AdvisorRepository, private val catalog:
         messages += ChatMessage(true, q)
         draft = ""
         typing = true
+        persist()
         viewModelScope.launch {
             val menu = products.value.ifEmpty { catalog.products.first() }
             val reply = advisor.reply(messages.toList(), q, menu, auth.currentUser.value?.name.orEmpty())
             messages += reply
             typing = false
+            persist()
         }
     }
 }

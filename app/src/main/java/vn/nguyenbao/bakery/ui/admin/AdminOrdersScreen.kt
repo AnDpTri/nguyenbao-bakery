@@ -30,6 +30,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -90,7 +91,7 @@ fun AdminOrdersScreen(initialTab: Int, contentPadding: PaddingValues, onMessage:
 
     val searching = vm.query.isNotBlank()
     val shown = all.filter { if (searching) vm.matches(it) else AdminOrdersViewModel.inTab(it, vm.tab) }
-        .let { l -> if (vm.tab == 3 || searching) l else l.sortedBy { it.receiveAt } }
+        .let { l -> if (vm.tab == 4 || searching) l else l.sortedBy { it.receiveAt } }
 
     Column(Modifier.fillMaxSize().background(c.background)) {
         AdminHeader("Đơn hàng & báo giá", "${all.count { it.status.isActive }} đơn đang xử lý")
@@ -102,7 +103,7 @@ fun AdminOrdersScreen(initialTab: Int, contentPadding: PaddingValues, onMessage:
             }
         }
         if (shown.isEmpty()) { EmptyState(Ico.Receipt, if (searching) "Không tìm thấy đơn phù hợp" else "Không có đơn trong mục này"); return }
-        LazyColumn(contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = contentPadding.calculateBottomPadding() + 16.dp),
+        LazyColumn(state = remember(vm.tab) { LazyListState() }, contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = contentPadding.calculateBottomPadding() + 16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
             items(shown, key = { it.id }) { o -> AdminOrderCard(o, vm) }
         }
@@ -147,7 +148,7 @@ private fun AdminOrderCard(o: Order, vm: AdminOrdersViewModel) {
                 val step = when (o.status) {
                     OrderStatus.WAITING, OrderStatus.QUOTED -> vn.nguyenbao.bakery.R.drawable.step_note
                     OrderStatus.IN_PROGRESS -> vn.nguyenbao.bakery.R.drawable.step_piping
-                    OrderStatus.READY -> vn.nguyenbao.bakery.R.drawable.step_box
+                    OrderStatus.READY, OrderStatus.DELIVERING -> vn.nguyenbao.bakery.R.drawable.step_box
                     OrderStatus.DONE -> vn.nguyenbao.bakery.R.drawable.step_candle
                     OrderStatus.CANCELLED -> null
                 }
@@ -183,7 +184,8 @@ private fun AdminOrderCard(o: Order, vm: AdminOrdersViewModel) {
             }
             o.status == OrderStatus.WAITING -> ActionRow(busy, "Từ chối", { vm.rejecting = o }, "Xác nhận đơn") { vm.advance(o) }
             o.status == OrderStatus.IN_PROGRESS -> ActionRow(busy, null, {}, "Báo làm xong") { vm.advance(o) }
-            o.status == OrderStatus.READY -> ActionRow(busy, null, {}, "Hoàn tất đơn") { vm.advance(o) }
+            o.status == OrderStatus.READY && o.delivery == DeliveryMethod.SHIP -> ActionRow(busy, null, {}, "Bắt đầu giao") { vm.advance(o) }
+            o.status == OrderStatus.READY || o.status == OrderStatus.DELIVERING -> ActionRow(busy, null, {}, "Hoàn tất đơn") { vm.advance(o) }
             o.status == OrderStatus.CANCELLED && (o.cancelReason.isNotBlank() || o.quoteNote.isNotBlank()) ->
                 Text("Lý do hủy: ${o.cancelReason.ifBlank { o.quoteNote }}", style = Bakery.type.muted, color = c.bad, modifier = Modifier.padding(top = 6.dp))
         }

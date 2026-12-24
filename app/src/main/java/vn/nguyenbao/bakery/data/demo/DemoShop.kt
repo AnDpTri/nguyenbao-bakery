@@ -1,5 +1,6 @@
 package vn.nguyenbao.bakery.data.demo
 
+import vn.nguyenbao.bakery.data.seed.TestData
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -32,6 +33,9 @@ class DemoSettingsRepository : SettingsRepository {
 }
 
 class DemoUserAdminRepository(seed: List<UserProfile>) : UserAdminRepository {
+    internal fun setTestData(on: Boolean) =
+        users.update { l -> l.filterNot { it.uid.startsWith(TestData.PREFIX) } + if (on) TestData.customers else emptyList() }
+    internal fun testCount() = users.value.count { it.uid.startsWith(TestData.PREFIX) }
     private val users = MutableStateFlow(seed + listOf(
         UserProfile("demo-u2", "Trần Thu Hà", "ha@example.com", "0987 111 222", createdAt = TimeUtil.now() - 40L * 86_400_000),
         UserProfile("demo-u3", "Lê Văn Minh", "minh@example.com", "0978 333 444", createdAt = TimeUtil.now() - 12L * 86_400_000),

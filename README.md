@@ -51,8 +51,8 @@ app/src/main/java/vn/nguyenbao/bakery/
 ├── data/                    Các bản triển khai hợp đồng
 │   ├── firebase/            Auth, Firestore, Storage, Gemini, Cloud Functions (3D)
 │   ├── demo/                Bản demo trong bộ nhớ (chạy không cần Firebase)
-│   ├── local/               Giỏ hàng, bánh đã lưu (trong bộ nhớ)
-│   ├── advisor/             Trợ lý theo luật, dự phòng khi Gemini lỗi
+│   ├── local/               Giỏ hàng, bánh đã lưu
+│   ├── advisor/             Trợ lý theo luật (dự phòng) và chốt chặn dị ứng, ngân sách
 │   ├── ai/                  Sinh ảnh bánh (Gemini hoặc bản miễn phí)
 │   └── seed/                Dữ liệu mẫu
 ├── ui/                      Mỗi tính năng: XxxScreen.kt (giao diện) + XxxViewModel.kt
@@ -63,7 +63,7 @@ app/src/main/java/vn/nguyenbao/bakery/
 │   └── navigation/          Điều hướng theo vai trò
 └── util/                    Giờ Việt Nam, khung giờ nhận bánh
 app/src/main/assets/         Trình xem 3D (model-viewer) và mô hình bánh mẫu
-app/src/test/                Kiểm thử đơn vị (25 bài)
+app/src/test/                Kiểm thử đơn vị
 cloudflare/                  Máy chủ dựng 3D (Worker giữ khoá Tripo), xem cloudflare/README.md
 firebase/                    Rules, chỉ mục, Cloud Functions (functions/), Hosting (hosting/)
 docs/                        Tài liệu kỹ thuật của mã nguồn
@@ -71,9 +71,9 @@ docs/                        Tài liệu kỹ thuật của mã nguồn
 
 ## Chức năng đã có
 
-Khách hàng: đăng ký, đăng nhập, quên mật khẩu; xem và tìm bánh theo danh mục; chi tiết bánh chọn cỡ, cốt, chữ trên bánh, phụ kiện; giỏ hàng; thanh toán khi nhận hoặc cọc 30%; giao tận nơi (miễn phí từ 500.000đ) hoặc nhận tại tiệm; đặt bánh theo yêu cầu 3 bước có ảnh mẫu và giá dự kiến; nhận, chấp nhận hoặc từ chối báo giá; theo dõi tiến trình đơn; hủy đơn khi tiệm chưa xác nhận; trợ lý AI gợi ý theo dịp, số người, ngân sách; sửa hồ sơ.
+Khách hàng: đăng ký, đăng nhập, quên mật khẩu; xem và tìm bánh theo danh mục; chi tiết bánh chọn cỡ, cốt, chữ trên bánh, phụ kiện; giỏ hàng; thanh toán khi nhận hoặc cọc 30%; giao tận nơi (miễn phí từ 500.000đ) hoặc nhận tại tiệm; đặt bánh theo yêu cầu 3 bước có ảnh mẫu và giá dự kiến; nhận, chấp nhận hoặc từ chối báo giá; theo dõi tiến trình đơn; hủy đơn khi tiệm chưa xác nhận; trợ lý AI gợi ý theo dịp, số người, ngân sách, dị ứng và lưu lịch sử tư vấn; sắp xếp, lọc theo giá; sửa hồ sơ, đổi mật khẩu.
 
-Quản trị: tổng quan doanh thu hôm nay, biểu đồ 7 ngày, lịch giao trong ngày; xử lý đơn theo trạng thái, xác nhận, từ chối kèm lý do; báo giá đơn đặt riêng; thêm, sửa, ẩn, xóa sản phẩm và tải ảnh.
+Quản trị: tổng quan doanh thu hôm nay, biểu đồ 7 ngày, lịch giao trong ngày; xử lý đơn theo trạng thái, xác nhận, từ chối kèm lý do; báo giá đơn đặt riêng; thêm, sửa, ẩn, xóa sản phẩm; quản lý danh mục (thêm, đổi tên, đổi thứ tự, xoá); lịch đơn theo tháng; đơn theo trạng thái.
 
 ## Điểm nổi bật mới
 
@@ -85,12 +85,18 @@ Quản trị: tổng quan doanh thu hôm nay, biểu đồ 7 ngày, lịch giao 
 
 ## Việc còn lại
 
-- Quản lý danh mục và danh sách khách hàng cho quản trị
-- Thông báo đẩy (Firebase Cloud Messaging) khi đơn đổi trạng thái
-- Đánh giá sản phẩm sau khi nhận bánh
-- Font Playfair Display và Be Vietnam Pro: thêm file `.ttf` vào `res/font`, rồi sửa `HeadingFont`/`BodyFont` trong `ui/theme/Theme.kt` (hiện dùng font hệ thống tương đương)
-- Giá đơn hiện do app tính, Rules chỉ kiểm tra tổng = tạm tính + phí giao. Muốn chặn sửa giá tuyệt đối cần Cloud Functions tính lại giá phía máy chủ (nêu trong báo cáo như hạn chế)
-- Thử trên điện thoại thật, đo thời gian phản hồi, viết báo cáo
+- Bật Cloud Storage để tải ảnh bánh từ điện thoại (mã đã có, cần gói Blaze)
+- Thông báo đẩy qua máy chủ (FCM): hiện app tự kiểm tra đơn ở nền nên có thể báo chậm
+- Tiệm điền thành phần thật cho 9 món trong thực đơn (trợ lý không gợi ý món chưa khai thành phần cho khách dị ứng)
+- Thử trên nhiều điện thoại thật, đo thời gian phản hồi
+
+## Dữ liệu thử nghiệm
+
+Quản trị vào **Cửa hàng → Dữ liệu thử nghiệm → Nạp**: thêm 98 bánh, 7 danh mục, 50 đơn, 10 khách giả (mã `tn-…`, `TN…`). Cộng với thực đơn mẫu là 107 bánh, 10 danh mục. Bấm **Gỡ** để xoá sạch, dữ liệu thật giữ nguyên. Bản demo cũng nạp được (vào bộ nhớ).
+
+## Kịch bản trợ lý AI
+
+24 câu hỏi thử trên Gemini thật: `app/src/androidTest/.../AdvisorScenariosTest.kt`. Chạy với tham số `-e gemini true`, kết quả ghi ra `advisor.json` trong thư mục riêng của app.
 
 ## Ghi chú
 

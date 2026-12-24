@@ -26,7 +26,7 @@ import vn.nguyenbao.bakery.domain.repository.SettingsRepository
 import vn.nguyenbao.bakery.domain.repository.UserAdminRepository
 import vn.nguyenbao.bakery.util.TimeUtil
 
-private suspend fun <T> tryRun(block: suspend () -> T): Result<T> =
+internal suspend fun <T> tryRun(block: suspend () -> T): Result<T> =
     try { Result.success(block()) } catch (e: Exception) { Result.failure(e.friendly()) }
 
 /** Cài đặt tiệm ở settings/shop; lắng nghe liên tục để mọi máy nhận cài đặt mới ngay. */

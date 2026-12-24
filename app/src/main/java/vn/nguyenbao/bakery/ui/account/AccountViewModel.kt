@@ -94,6 +94,35 @@ class AccountViewModel(private val auth: AuthRepository, private val cart: CartR
         auth.signInWithFacebook(token).onSuccess { onDone("Đã nối tài khoản Facebook") }.onFailure { onDone(it.message ?: "Chưa nối được Facebook") }
     }
 
+    // ----- Đổi mật khẩu (chỉ tài khoản đăng ký bằng email)
+    val hasPassword get() = auth.hasPassword
+    var passwordOpen by mutableStateOf(false)
+    var oldPassword by mutableStateOf("")
+    var newPassword by mutableStateOf("")
+    var newPassword2 by mutableStateOf("")
+    var passwordError by mutableStateOf("")
+    var changing by mutableStateOf(false); private set
+
+    fun closePassword() { passwordOpen = false; oldPassword = ""; newPassword = ""; newPassword2 = ""; passwordError = "" }
+
+    fun changePassword(onDone: (String) -> Unit) {
+        passwordError = when {
+            oldPassword.isEmpty() -> "Nhập mật khẩu hiện tại"
+            newPassword.length < 6 -> "Mật khẩu mới cần ít nhất 6 ký tự"
+            newPassword == oldPassword -> "Mật khẩu mới phải khác mật khẩu cũ"
+            newPassword != newPassword2 -> "Hai lần nhập mật khẩu mới chưa giống nhau"
+            else -> ""
+        }
+        if (passwordError.isNotEmpty() || changing) return
+        changing = true
+        viewModelScope.launch {
+            auth.changePassword(oldPassword, newPassword)
+                .onSuccess { closePassword(); onDone("Đã đổi mật khẩu") }
+                .onFailure { passwordError = it.message ?: "Chưa đổi được mật khẩu" }
+            changing = false
+        }
+    }
+
     var deleting by mutableStateOf(false); private set
     fun deleteAccount(onDone: (String) -> Unit) {
         deleting = true

@@ -98,7 +98,8 @@ class ProductEditViewModel(private val productId: String, private val catalog: C
         saving = true
         viewModelScope.launch {
             val id = p.id.ifBlank { slug(p.name) + "-" + (System.currentTimeMillis() % 100_000) }
-            var product = p.copy(id = id, name = p.name.trim(), description = p.description.trim(), unit = if (p.sized) "" else p.unit.trim())
+            var product = p.copy(id = id, name = p.name.trim(), description = p.description.trim(), unit = if (p.sized) "" else p.unit.trim(),
+                ingredients = p.ingredients.trim(), createdAt = if (isNew) System.currentTimeMillis() else p.createdAt)
             if (pickedImage != null) {
                 catalog.uploadProductImage(id, pickedImage).onSuccess { product = product.copy(imageUrl = it) }
                     .onFailure { messages.show("Không tải được ảnh: ${it.message}"); saving = false; return@launch }

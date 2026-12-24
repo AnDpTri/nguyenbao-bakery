@@ -1,5 +1,6 @@
 package vn.nguyenbao.bakery.ui.admin
 
+import androidx.compose.foundation.horizontalScroll
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -21,6 +22,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -74,14 +76,14 @@ import vn.nguyenbao.bakery.ui.theme.Bakery
 import vn.nguyenbao.bakery.ui.theme.BakeryShapes
 
 @Composable
-fun AdminProductsScreen(contentPadding: PaddingValues, onMessage: (String) -> Unit, onEdit: (String) -> Unit) {
+fun AdminProductsScreen(contentPadding: PaddingValues, onMessage: (String) -> Unit, onEdit: (String) -> Unit, onCategories: () -> Unit) {
     val vm = appViewModel { AdminProductsViewModel(it.catalog) }
     val (products, categories) = vm.state.collectAsStateWithLifecycle().value
     val c = Bakery.colors
     LaunchedEffect(Unit) { vm.messages.flow.collect(onMessage) }
 
     val key = MenuAdvisor.normalize(vm.query.trim())
-    val shown = products.filter { key.isEmpty() || key in MenuAdvisor.normalize(it.name) }
+    val shown = products.filter { vm.category == null || it.categoryId == vm.category }.filter { key.isEmpty() || key in MenuAdvisor.normalize(it.name) }
     Column(Modifier.fillMaxSize().background(c.background)) {
         AdminHeader("Sản phẩm", "${products.count { it.available }} đang bán · ${products.count { !it.available }} đang ẩn")
         Row(Modifier.padding(horizontal = 18.dp, vertical = 12.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -89,8 +91,14 @@ fun AdminProductsScreen(contentPadding: PaddingValues, onMessage: (String) -> Un
             Spacer(Modifier.width(10.dp))
             PrimaryButton("Thêm", { onEdit("") }, icon = Ico.Plus, small = true)
         }
+        // Lọc theo danh mục, và lối vào màn quản lý danh mục
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(start = 18.dp, end = 18.dp, bottom = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SoftButton("Quản lý danh mục", onCategories, icon = Ico.Grid)
+            Chip("Tất cả", vm.category == null, { vm.category = null })
+            categories.forEach { cat -> Chip(cat.label, vm.category == cat.id, { vm.category = cat.id }) }
+        }
         if (shown.isEmpty()) { EmptyState(Ico.Cake, "Chưa có sản phẩm"); return }
-        LazyColumn(contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = contentPadding.calculateBottomPadding() + 16.dp),
+        LazyColumn(state = remember(vm.category) { LazyListState() }, contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = contentPadding.calculateBottomPadding() + 16.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
             items(shown, key = { it.id }) { p ->
                 BakeryCard(padding = PaddingValues(10.dp), onClick = { onEdit(p.id) }) {
@@ -181,6 +189,8 @@ private fun ProductEditor(initial: Product, isNew: Boolean, categories: List<Cat
                 label = if (p.sized) "Giá cỡ 16cm (đồng)" else "Giá mỗi đơn vị (đồng)", keyboardType = KeyboardType.Number)
             if (!p.sized) BakeryTextField(p.unit, { p = p.copy(unit = it) }, label = "Đơn vị bán", placeholder = "miếng, hộp 4 cái…", maxLength = 20)
             BakeryTextField(p.description, { p = p.copy(description = it) }, label = "Mô tả", singleLine = false, minLines = 3, maxLength = 300)
+            BakeryTextField(p.ingredients, { p = p.copy(ingredients = it) }, label = "Thành phần chính", placeholder = "Bột mì, trứng, sữa, bơ…",
+                singleLine = false, minLines = 2, maxLength = 200)
             ChipFlow {
                 Chip("Đang bán", p.available, { p = p.copy(available = !p.available) }, icon = if (p.available) Ico.Check else Ico.Plus)
                 Chip("Gắn nhãn Bán chạy", p.bestSeller, { p = p.copy(bestSeller = !p.bestSeller) }, icon = if (p.bestSeller) Ico.Check else Ico.Plus)

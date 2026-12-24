@@ -35,14 +35,21 @@ class MenuAdvisor : AdvisorRepository {
         fun msg(text: String, s: List<ProductSuggestion> = emptyList(), custom: Boolean = false) =
             ChatMessage(false, text, s, custom, sourceName)
 
+        // Dị ứng: máy không chắc được, không gợi ý món nào, mời khách hỏi thẳng tiệm
+        if (AdvisorGuards.mentionsAllergy(question)) return msg(
+            "Bạn xem mục Thành phần chính trong trang của từng bánh, và gọi ${Shop.settings.phone} để tiệm xác nhận trước khi đặt giúp em nhé.")
         if ("giao" in t || "ship" in t) return msg(
             "Tiệm giao nội thành Thái Nguyên, phí ${Shop.settings.shippingFee.vnd()}, miễn phí cho đơn từ ${Shop.settings.freeShipFrom.vnd()}. Nhận tại tiệm thì không mất phí.")
+        if (Regex("\\bcoc\\b").containsMatchIn(t)) return msg(
+            "Bánh đặt riêng cần cọc 30% sau khi bạn chốt giá. Bánh có sẵn thì trả khi nhận cũng được.")
+        if (Regex("\\bhuy\\b").containsMatchIn(t)) return msg(
+            "Bạn tự hủy được trong mục Đơn hàng khi tiệm chưa xác nhận. Tiệm đã nhận làm thì bạn gọi ${Shop.settings.phone} giúp tiệm nhé.")
         if ("gio" in t.split(' ') || "mo cua" in t) return msg(
-            "Tiệm mở cửa 7:00–21:00 mỗi ngày. Bánh đặt riêng cần đặt trước ít nhất ${ShopConfig.CUSTOM_LEAD_DAYS} ngày.")
+            "Tiệm mở cửa ${Shop.settings.openHours} mỗi ngày. Bánh đặt riêng cần đặt trước ít nhất ${ShopConfig.CUSTOM_LEAD_DAYS} ngày.")
         if ("dat" in t && ("rieng" in t || "yeu cau" in t || "thiet ke" in t)) return msg(
             "Bạn vào mục Đặt riêng và mô tả chiếc bánh mong muốn, tiệm sẽ báo giá trong 30 phút.", custom = true)
 
-        val budget = parseBudget(t)
+        val budget = AdvisorGuards.maxBudget(question)
         val people = Regex("""(\d+)\s*(nguoi|ng\b)""").find(t)?.groupValues?.get(1)?.toIntOrNull()
         val sizeIndex = when { people == null -> 0; people <= 8 -> 0; people <= 10 -> 1; else -> 2 }
         val keywords = listOf(
@@ -52,7 +59,8 @@ class MenuAdvisor : AdvisorRepository {
             // Vị khách hay hỏi mà tủ bánh chưa có: không gợi ý bừa, mời đặt riêng
             "socola" to "-", "chocolate" to "-", "so co la" to "-", "tra xanh" to "-", "matcha" to "-", "tiramisu" to "-", "dau tay" to "-",
         )
-        val hits = keywords.filter { (k, _) -> k in t }.map { it.second }.toSet()
+        val words = keywords.filter { (k, _) -> k in t }
+        val hits = words.map { it.second }.toSet()
         val catHits = buildSet {
             if ("banh man" in t || "an sang" in t) add("man"); if ("banh kem" in t || "sinh nhat" in t) add("kem")
         }
@@ -61,7 +69,7 @@ class MenuAdvisor : AdvisorRepository {
             "Em chưa rõ lắm. Bạn cho em biết dịp, số người, vị và tầm giá, hoặc bấm gợi ý bên dưới nhé.")
 
         var list = menu.filter { it.available }
-        if (hits.isNotEmpty()) list = list.filter { it.id in hits }
+        if (hits.isNotEmpty()) list = list.filter { p -> p.id in hits || normalize(p.name).let { n -> words.any { (k, _) -> k in n } } }
         else if (catHits.isNotEmpty()) list = list.filter { it.categoryId in catHits }
         if (people != null) list = list.filter { it.sized }
         if (budget != null) list = list.filter { priceFor(it, sizeIndex) <= budget }
@@ -192,18 +200,24 @@ class MenuAdvisor : AdvisorRepository {
 
         /** "dưới 300k", "tầm 400k", "400 nghìn", "1tr", "500000" -> số tiền tối đa */
         fun parseBudget(t: String): Long? {
-            val m = Regex("""(\d+(?:[.,]\d+)?)\s*(k|nghin|ngan|tr|trieu|d\b|000)?""")
+            // "300.000đ", "1.200.000": dấu chấm ngăn hàng nghìn, khác với "1.5tr"
+            Regex("""\d{1,3}(?:[.,]\d{3})+""").find(t)?.let { g ->
+                return flexible(t, g.value.filter(Char::isDigit).toLong())
+            }
+            // Đơn vị phải đứng riêng: "10 khach" không phải 10k, "3 trung" không phải 3 triệu
+            val m = Regex("""(\d+(?:[.,]\d+)?)\s*(k|nghin|ngan|trieu|tr|d)?(?![a-z])""")
                 .findAll(t).firstOrNull { it.groupValues[2].isNotEmpty() || (it.groupValues[1].toDoubleOrNull() ?: 0.0) >= 1000 }
                 ?: return null
             val n = m.groupValues[1].replace(',', '.').toDoubleOrNull() ?: return null
             val v = when (m.groupValues[2]) {
                 "k", "nghin", "ngan" -> n * 1_000
                 "tr", "trieu" -> n * 1_000_000
-                "000" -> n * 1_000
                 else -> n
             }.toLong()
-            // "tầm 400k" coi như tối đa 400k + 10% cho linh hoạt
-            return if ("tam" in t || "khoang" in t) v + v / 10 else v
+            return flexible(t, v)
         }
+
+        /** "tầm 400k" coi như tối đa 400k + 10% cho linh hoạt */
+        private fun flexible(t: String, v: Long) = if ("tam" in t || "khoang" in t) v + v / 10 else v
     }
 }

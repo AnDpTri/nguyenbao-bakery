@@ -1,5 +1,7 @@
 package vn.nguyenbao.bakery.ui.navigation
 
+import vn.nguyenbao.bakery.ui.admin.CategoriesScreen
+import vn.nguyenbao.bakery.ui.admin.TestDataScreen
 import vn.nguyenbao.bakery.ui.admin.ReviewsAdminScreen
 
 import vn.nguyenbao.bakery.ui.admin.CampaignsScreen
@@ -117,6 +119,8 @@ object Routes {
     const val ADMIN_CUSTOMERS = "admin/shop/customers"
     const val ADMIN_CAMPAIGNS = "admin/shop/campaigns"
     const val ADMIN_REVIEWS = "admin/shop/reviews"
+    const val ADMIN_CATEGORIES = "admin/shop/categories"
+    const val ADMIN_TEST_DATA = "admin/shop/testdata"
 
     fun detail(id: String, size: Int = 1) = "detail/$id?size=$size"
     fun orders(highlight: String? = null) = if (highlight == null) "orders" else "orders?highlight=$highlight"
@@ -286,7 +290,8 @@ private fun AdminApp(fullAccess: Boolean) {
             composable(Routes.ADMIN_ORDERS, listOf(navArgument("tab") { type = NavType.IntType; defaultValue = 0 })) { e ->
                 AdminOrdersScreen(e.arguments?.getInt("tab") ?: 0, padding, show)
             }
-            composable(Routes.ADMIN_PRODUCTS) { AdminProductsScreen(padding, show, onEdit = { nav.navigate(Routes.editProduct(it)) }) }
+            composable(Routes.ADMIN_PRODUCTS) { AdminProductsScreen(padding, show, onEdit = { nav.navigate(Routes.editProduct(it)) },
+                onCategories = { nav.navigate(Routes.ADMIN_CATEGORIES) }) }
             composable(Routes.ADMIN_PRODUCT_EDIT, listOf(navArgument("id") { type = NavType.StringType; defaultValue = "" })) { e ->
                 ProductEditScreen(e.arguments?.getString("id").orEmpty(), onClose = { nav.popBackStack() }, onMessage = show)
             }
@@ -295,6 +300,8 @@ private fun AdminApp(fullAccess: Boolean) {
             composable(Routes.ADMIN_SETTINGS) { ShopSettingsScreen(onBack = { nav.popBackStack() }, onMessage = show) }
             composable(Routes.ADMIN_CUSTOMERS) { CustomersScreen(onBack = { nav.popBackStack() }, onMessage = show) }
             composable(Routes.ADMIN_CAMPAIGNS) { CampaignsScreen(onBack = { nav.popBackStack() }, onMessage = show) }
+            composable(Routes.ADMIN_CATEGORIES) { CategoriesScreen(onBack = { nav.popBackStack() }, onMessage = show) }
+            composable(Routes.ADMIN_TEST_DATA) { TestDataScreen(onBack = { nav.popBackStack() }, onMessage = show) }
             composable(Routes.ADMIN_REVIEWS) { ReviewsAdminScreen(onBack = { nav.popBackStack() }) }
         }
     }

@@ -1,6 +1,7 @@
 @file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 package vn.nguyenbao.bakery.ui.orders
 
+import vn.nguyenbao.bakery.domain.model.DeliveryMethod
 import vn.nguyenbao.bakery.domain.model.PaymentMethod
 
 import androidx.compose.runtime.remember
@@ -199,11 +200,12 @@ private fun OrderCard(o: Order, open: Boolean, busy: Boolean, onToggle: () -> Un
 fun Timeline(o: Order) {
     val c = Bakery.colors
     if (o.status == OrderStatus.CANCELLED) { Text("Đơn đã hủy.", style = Bakery.type.muted, color = c.muted); return }
-    val steps = if (o.isCustom) listOf("Đã gửi yêu cầu", "Tiệm báo giá", "Đang làm bánh", "Đã làm xong", "Hoàn thành")
-        else listOf("Đã đặt hàng", "Tiệm xác nhận", "Đang làm bánh", "Đã làm xong", "Hoàn thành")
+    val ship = o.delivery == DeliveryMethod.SHIP
+    val steps = (if (o.isCustom) listOf("Đã gửi yêu cầu", "Tiệm báo giá") else listOf("Đã đặt hàng", "Tiệm xác nhận")) +
+        listOfNotNull("Đang làm bánh", "Đã làm xong", "Đang giao".takeIf { ship }, "Hoàn thành")
     val idx = when (o.status) {
         OrderStatus.WAITING -> 0; OrderStatus.QUOTED -> 1; OrderStatus.IN_PROGRESS -> 2
-        OrderStatus.READY -> 3; OrderStatus.DONE -> 4; OrderStatus.CANCELLED -> -1
+        OrderStatus.READY -> 3; OrderStatus.DELIVERING -> 4; OrderStatus.DONE -> steps.lastIndex; OrderStatus.CANCELLED -> -1
     }
     val finished = o.status == OrderStatus.DONE
     Column {
@@ -213,7 +215,7 @@ fun Timeline(o: Order) {
             Row(verticalAlignment = Alignment.Top) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     // Mỗi bước một hình vẽ tay (phiếu, túi bắt kem, hộp nơ, nến); bước chưa tới thì mờ
-                    val art = when (i) { 0 -> vn.nguyenbao.bakery.R.drawable.step_note; 2 -> vn.nguyenbao.bakery.R.drawable.step_piping; 3 -> vn.nguyenbao.bakery.R.drawable.step_box; 4 -> vn.nguyenbao.bakery.R.drawable.step_candle; else -> null }
+                    val art = when (i) { 0 -> vn.nguyenbao.bakery.R.drawable.step_note; 2 -> vn.nguyenbao.bakery.R.drawable.step_piping; 3 -> vn.nguyenbao.bakery.R.drawable.step_box; steps.lastIndex -> vn.nguyenbao.bakery.R.drawable.step_candle; else -> null }
                     Box(Modifier.size(24.dp), contentAlignment = Alignment.Center) {
                         if (art != null) Image(painterResource(art), null, Modifier.size(22.dp).graphicsLayer { alpha = if (i > idx && !finished) .3f else 1f })
                         else Box(Modifier.size(18.dp).clip(CircleShape).background(when { done -> c.ok; cur -> c.accent; else -> c.border }),
