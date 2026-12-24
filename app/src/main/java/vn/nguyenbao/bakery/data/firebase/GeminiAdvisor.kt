@@ -1,5 +1,6 @@
 package vn.nguyenbao.bakery.data.firebase
 
+import vn.nguyenbao.bakery.domain.model.Shop
 import android.graphics.Bitmap
 import android.util.Log
 import com.google.firebase.Firebase
@@ -128,7 +129,7 @@ class GeminiAdvisor(private val fallback: MenuAdvisor = MenuAdvisor()) : Advisor
             color: ${list(ShopConfig.customColors.map { it.first })}
             date: ${list(dates)} (bánh đặt riêng phải đặt trước ít nhất ${ShopConfig.CUSTOM_LEAD_DAYS} ngày, chỉ có các ngày này)
             time: ${list(ShopConfig.customTimes)}
-            delivery: PICKUP=nhận tại tiệm ${ShopConfig.SHOP_ADDRESS}, SHIP=giao nội thành phí ${ShopConfig.SHIPPING_FEE}đ
+            delivery: PICKUP=nhận tại tiệm ${Shop.settings.address}, SHIP=giao nội thành phí ${Shop.settings.shippingFee}đ
             budget: ${list(ShopConfig.customBudgets)}
             Phiếu hiện tại (JSON): $formJson
             Mục bắt buộc còn thiếu: ${form.missing().joinToString(", ").ifBlank { "không" }}
@@ -201,7 +202,7 @@ class GeminiAdvisor(private val fallback: MenuAdvisor = MenuAdvisor()) : Advisor
         return """
             Tên khách: $customerName
             Cỡ bánh kem (chỉ số size): $sizes
-            Phí giao ${ShopConfig.SHIPPING_FEE}đ, miễn phí từ ${ShopConfig.FREE_SHIP_FROM}đ. Mở cửa 7:00–21:00. Đặt riêng cần trước ${ShopConfig.CUSTOM_LEAD_DAYS} ngày.
+            Phí giao ${Shop.settings.shippingFee}đ, miễn phí từ ${Shop.settings.freeShipFrom}đ. Mở cửa ${Shop.settings.openHours}. Đặt riêng cần trước ${ShopConfig.CUSTOM_LEAD_DAYS} ngày.
             Thực đơn đang bán (JSON): $menuJson
             Hội thoại gần đây:
             $recent

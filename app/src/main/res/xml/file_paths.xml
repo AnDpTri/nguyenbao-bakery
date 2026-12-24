@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Thư mục được chia sẻ qua FileProvider: file báo cáo CSV trong cache -->
+<paths>
+    <cache-path name="reports" path="reports/" />
+</paths>

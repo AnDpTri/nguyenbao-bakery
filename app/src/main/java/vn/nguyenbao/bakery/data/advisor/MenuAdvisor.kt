@@ -1,5 +1,6 @@
 package vn.nguyenbao.bakery.data.advisor
 
+import vn.nguyenbao.bakery.domain.model.Shop
 import android.graphics.Bitmap
 import java.text.Normalizer
 import kotlinx.coroutines.delay
@@ -35,11 +36,11 @@ class MenuAdvisor : AdvisorRepository {
             ChatMessage(false, text, s, custom, sourceName)
 
         if ("giao" in t || "ship" in t) return msg(
-            "Tiệm giao nội thành Thái Nguyên, phí ${ShopConfig.SHIPPING_FEE.vnd()}, miễn phí cho đơn từ ${ShopConfig.FREE_SHIP_FROM.vnd()}. Nhận tại tiệm thì không mất phí.")
+            "Tiệm giao nội thành Thái Nguyên, phí ${Shop.settings.shippingFee.vnd()}, miễn phí cho đơn từ ${Shop.settings.freeShipFrom.vnd()}. Nhận tại tiệm thì không mất phí.")
         if ("gio" in t.split(' ') || "mo cua" in t) return msg(
             "Tiệm mở cửa 7:00–21:00 mỗi ngày. Bánh đặt riêng cần đặt trước ít nhất ${ShopConfig.CUSTOM_LEAD_DAYS} ngày.")
         if ("dat" in t && ("rieng" in t || "yeu cau" in t || "thiet ke" in t)) return msg(
-            "Bạn vào mục Đặt riêng, tả kiểu bánh bạn cần, tiệm báo giá trong 30 phút.", custom = true)
+            "Bạn vào mục Đặt riêng và mô tả chiếc bánh mong muốn, tiệm sẽ báo giá trong 30 phút.", custom = true)
 
         val budget = parseBudget(t)
         val people = Regex("""(\d+)\s*(nguoi|ng\b)""").find(t)?.groupValues?.get(1)?.toIntOrNull()
@@ -66,7 +67,7 @@ class MenuAdvisor : AdvisorRepository {
         if (budget != null) list = list.filter { priceFor(it, sizeIndex) <= budget }
 
         if (list.isEmpty()) return msg(
-            "Tủ bánh hiện chưa có mẫu khớp hẳn. Bạn thử tăng tầm giá hoặc vào Đặt riêng để tiệm làm theo ý.", custom = true)
+            "Hiện tủ bánh chưa có mẫu đúng ý bạn. Bạn có thể nới tầm giá, hoặc vào Đặt riêng để tiệm làm theo yêu cầu.", custom = true)
 
         val ranked = list.sortedWith(compareByDescending<Product> { it.sized }.thenByDescending { it.sold })
         val picks = ranked.take(2)
@@ -154,9 +155,9 @@ class MenuAdvisor : AdvisorRepository {
             .let { f -> if (f.filling == null && f.base != null) f.copy(filling = 0) else f }
         val next = merged.missing().firstOrNull()
         val (question, quick) = questionFor(next, dateLabels)
-        val ack = if (merged != form) "Em ghi rồi. " else ""
+        val ack = if (merged != form) "Em đã ghi lại. " else ""
         return CustomAgentReply(
-            text = if (next == null) "Đủ thông tin rồi. Bạn xem lại phía trên, ổn thì bấm \"Gửi yêu cầu báo giá\", tiệm báo giá trong 30 phút."
+            text = if (next == null) "Phiếu đã đủ thông tin. Bạn xem lại phía trên, nếu ổn thì bấm \"Gửi yêu cầu báo giá\", tiệm sẽ báo giá trong 30 phút."
                    else ack + question,
             form = merged, quickReplies = quick, source = sourceName,
         )
@@ -170,7 +171,7 @@ class MenuAdvisor : AdvisorRepository {
         "cakeText" -> "Viết chữ gì lên bánh? (gõ \"Không\" nếu không cần)" to listOf("Happy Birthday", "Mừng sinh nhật Mẹ", "Không")
         "date" -> "Bạn nhận bánh ngày nào? Bánh đặt riêng cần đặt trước ít nhất ${ShopConfig.CUSTOM_LEAD_DAYS} ngày." to dateLabels
         "time" -> "Nhận lúc mấy giờ?" to ShopConfig.customTimes
-        "delivery" -> "Bạn nhận tại tiệm hay giao tận nơi? (giao nội thành ${ShopConfig.SHIPPING_FEE.vnd()})" to listOf("Nhận tại tiệm", "Giao tận nơi")
+        "delivery" -> "Bạn nhận tại tiệm hay giao tận nơi? (giao nội thành ${Shop.settings.shippingFee.vnd()})" to listOf("Nhận tại tiệm", "Giao tận nơi")
         "address" -> "Cho em xin địa chỉ giao bánh." to emptyList()
         else -> "" to emptyList()
     }

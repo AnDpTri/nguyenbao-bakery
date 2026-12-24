@@ -1,5 +1,7 @@
 package vn.nguyenbao.bakery.ui.detail
 
+import vn.nguyenbao.bakery.domain.repository.ReviewRepository
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -79,7 +81,10 @@ import vn.nguyenbao.bakery.ui.theme.BakeryShapes
 class ProductDetailViewModel(
     private val productId: String, initialSize: Int, catalog: CatalogRepository, private val cart: CartRepository,
     private val favoritesRepo: FavoritesRepository,
+    reviewsRepo: ReviewRepository,
 ) : ViewModel() {
+    /** Đánh giá thật của khách đã nhận món này */
+    val reviews = reviewsRepo.forProduct(productId).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     val favorites = favoritesRepo.ids
     fun toggleFavorite() = favoritesRepo.toggle(productId)
     var sizeIndex by mutableIntStateOf(initialSize.coerceIn(0, ShopConfig.sizes.lastIndex))

@@ -73,7 +73,7 @@ enum class Season(
         listOf(Color(0xFFE0A84B), Color(0xFFC9772F), Color(0xFFF3D98B)), "mango",
     ),
     REGULAR(
-        "ĐẶT RIÊNG", "Nhắn kiểu bánh bạn cần", "Thợ đọc yêu cầu, báo giá trong 30 phút. Cần đặt trước 2 ngày.", "Bắt đầu đặt",
+        "ĐẶT RIÊNG", "Nhắn kiểu bánh bạn cần", "Thợ bánh xem yêu cầu và báo giá trong 30 phút. Vui lòng đặt trước 2 ngày.", "Bắt đầu đặt",
         listOf(Color(0xFF2B2019), Color(0xFF3B2A20)), Color(0xFFE6C998), ParticleKind.NONE, emptyList(), "twenty",
     );
 

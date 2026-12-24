@@ -1,5 +1,7 @@
 package vn.nguyenbao.bakery.ui.admin
 
+import androidx.compose.runtime.mutableIntStateOf
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -65,8 +67,13 @@ import vn.nguyenbao.bakery.util.TimeUtil
 class AdminHomeViewModel(orders: OrderRepository, private val catalog: CatalogRepository) : ViewModel() {
     val state = combine(orders.allOrders(), catalog.products) { list, products ->
         val today = TimeUtil.today()
-        fun revenueOn(d: LocalDate) =
-            list.filter { it.status == OrderStatus.DONE && it.completedAt > 0 && TimeUtil.dateOf(it.completedAt) == d }.sumOf { it.total }
+        fun doneOn(d: LocalDate) = list.filter { it.status == OrderStatus.DONE && it.completedAt > 0 && TimeUtil.dateOf(it.completedAt) == d }
+        fun revenueOn(d: LocalDate) = doneOn(d).sumOf { it.total }
+        val doneToday = doneOn(today)
+        // Món bán chạy 7 ngày: cộng số lượng theo tên món trong các đơn đã hoàn thành
+        val weekLines = (0..6).flatMap { doneOn(today.minusDays(it.toLong())) }.flatMap { it.lines }
+        val top = weekLines.groupBy { it.name }.map { (name, ls) -> TopItem(name, ls.sumOf { it.quantity }, ls.sumOf { it.unitPrice * it.quantity }) }
+            .sortedByDescending { it.quantity }.take(3)
         DashboardState(
             revenueToday = revenueOn(today),
             revenueYesterday = revenueOn(today.minusDays(1)),
@@ -76,10 +83,17 @@ class AdminHomeViewModel(orders: OrderRepository, private val catalog: CatalogRe
             inProgress = list.count { it.status == OrderStatus.IN_PROGRESS },
             week = (6 downTo 0).map { back -> today.minusDays(back.toLong()).let { d -> DayRevenue(TimeUtil.shortWeekday(d), revenueOn(d), back == 0) } },
             todayDeliveries = list.filter { it.status.isActive && it.receiveAt > 0 && TimeUtil.dateOf(it.receiveAt) == today }.sortedBy { it.receiveAt },
+            ordersToday = doneToday.size,
+            avgOrder = if (doneToday.isEmpty()) 0 else doneToday.sumOf { it.total } / doneToday.size,
+            topWeek = top,
             catalogEmpty = products.isEmpty(),
             catalogOutdated = products.any { it.id in SeedData.legacyProducts },
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DashboardState())
+
+    /** Toàn bộ đơn (300 đơn gần nhất) để tính thống kê theo khoảng ngày và xuất file */
+    val allOrders = orders.allOrders().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    var range by mutableIntStateOf(0)
 
     var seeding by mutableStateOf(false); private set
     fun seed(onDone: (String) -> Unit) {

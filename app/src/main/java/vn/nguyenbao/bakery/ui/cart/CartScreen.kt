@@ -1,5 +1,16 @@
 package vn.nguyenbao.bakery.ui.cart
 
+import vn.nguyenbao.bakery.domain.model.Shop
+import vn.nguyenbao.bakery.ui.components.Chip
+
+import androidx.compose.ui.text.input.KeyboardType
+
+import androidx.compose.material3.Checkbox
+
+import androidx.compose.foundation.rememberScrollState
+
+import androidx.compose.foundation.horizontalScroll
+
 import androidx.compose.ui.draw.alpha
 import vn.nguyenbao.bakery.ui.promo.actionColor
 import vn.nguyenbao.bakery.ui.promo.style
@@ -133,17 +144,36 @@ fun CartScreen(onBrowse: () -> Unit, onPlaced: (String) -> Unit, contentPadding:
             item {
                 FieldLabel("Hình thức nhận")
                 OptionList(listOf(
-                    OptionItem(DeliveryMethod.SHIP.name, "Giao tận nơi", "Nội thành Thái Nguyên · miễn phí từ ${ShopConfig.FREE_SHIP_FROM.vnd()}",
-                        if (sub >= ShopConfig.FREE_SHIP_FROM) "Miễn phí" else ShopConfig.SHIPPING_FEE.vnd(), Ico.Truck),
-                    OptionItem(DeliveryMethod.PICKUP.name, "Nhận tại tiệm", ShopConfig.SHOP_ADDRESS, "Miễn phí", Ico.Store),
+                    OptionItem(DeliveryMethod.SHIP.name, "Giao tận nơi", "Nội thành Thái Nguyên · miễn phí từ ${Shop.settings.freeShipFrom.vnd()}",
+                        if (sub >= Shop.settings.freeShipFrom) "Miễn phí" else Shop.settings.shippingFee.vnd(), Ico.Truck),
+                    OptionItem(DeliveryMethod.PICKUP.name, "Nhận tại tiệm", Shop.settings.address, "Miễn phí", Ico.Store),
                 ), vm.delivery.name) { vm.delivery = DeliveryMethod.valueOf(it) }
-                if (vm.delivery == DeliveryMethod.SHIP) BakeryTextField(vm.address, { vm.address = it }, Modifier.padding(top = 10.dp),
-                    label = "Địa chỉ giao", placeholder = "Số nhà, đường, phường")
+                if (vm.delivery == DeliveryMethod.SHIP) {
+                    // Địa chỉ đã lưu: chạm để điền; gõ địa chỉ mới thì có thể lưu luôn vào sổ
+                    val saved = vm.savedAddresses
+                    if (saved.isNotEmpty()) Row(Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        saved.forEach { a -> Chip(a.label + " · " + a.address.take(22) + if (a.address.length > 22) "…" else "",
+                            selected = vm.address.trim().equals(a.address, true), onClick = { vm.pickAddress(a) }) }
+                    }
+                    BakeryTextField(vm.address, { vm.address = it }, Modifier.padding(top = 10.dp),
+                        label = "Địa chỉ giao", placeholder = "Số nhà, đường, phường")
+                    if (vm.address.isNotBlank() && saved.none { it.address.equals(vm.address.trim(), true) })
+                        Row(Modifier.clickable { vm.saveNewAddress = !vm.saveNewAddress }.padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Checkbox(vm.saveNewAddress, { vm.saveNewAddress = it })
+                            Text("Lưu vào sổ địa chỉ", style = Bakery.type.body)
+                        }
+                }
+                // Chưa có số điện thoại trong hồ sơ (chế độ khách): hỏi người nhận để tiệm liên hệ
+                if (vm.needsContact) {
+                    BakeryTextField(vm.contactName, { vm.contactName = it }, Modifier.padding(top = 6.dp), label = "Tên người nhận", maxLength = 50)
+                    BakeryTextField(vm.contactPhone, { vm.contactPhone = it }, label = "Số điện thoại", keyboardType = KeyboardType.Phone, maxLength = 15)
+                }
             }
             item {
                 FieldLabel("Thời gian nhận")
                 ChipGroup(vm.slots.map(TimeUtil::receiveLabel), vm.slot, { vm.slot = it })
-                Text("Tiệm giao trong 2 giờ quanh TP Thái Nguyên (mẻ đầu ra lò 5 giờ sáng).", style = Bakery.type.muted.copy(fontSize = 12.sp),
+                Text("Giao trong 2 giờ quanh TP Thái Nguyên. Mẻ bánh đầu tiên ra lò lúc 5 giờ sáng.", style = Bakery.type.muted.copy(fontSize = 12.sp),
                     color = Bakery.colors.muted, modifier = Modifier.padding(top = 6.dp))
             }
             item {
@@ -242,8 +272,8 @@ private fun CartRow(l: CartLine, onQty: (Int) -> Unit, onRemove: () -> Unit) {
 private fun FreeShipProgress(subtotal: Long, delivery: DeliveryMethod) {
     if (delivery != DeliveryMethod.SHIP) return
     val c = Bakery.colors
-    val left = ShopConfig.FREE_SHIP_FROM - subtotal
-    val p by animateFloatAsState((subtotal.toFloat() / ShopConfig.FREE_SHIP_FROM).coerceIn(0f, 1f), label = "ship")
+    val left = Shop.settings.freeShipFrom - subtotal
+    val p by animateFloatAsState((subtotal.toFloat() / Shop.settings.freeShipFrom).coerceIn(0f, 1f), label = "ship")
     Column(Modifier.fillMaxWidth().clip(BakeryShapes.card).background(if (left <= 0) c.okSoft else c.accentSoft).padding(12.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             BIcon(Ico.Truck, size = 18.dp, tint = if (left <= 0) c.ok else c.accentInk)

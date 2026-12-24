@@ -7,6 +7,8 @@ import kotlin.math.roundToLong
 /** Quy định giá và tùy chọn của tiệm, dùng chung cho mọi màn hình. */
 object ShopConfig {
     const val SHOP_ADDRESS = "12 Hoàng Văn Thụ, TP Thái Nguyên"
+    /** Số điện thoại/Zalo của tiệm (số thử nghiệm trong đồ án, đổi thành số thật khi đưa vào dùng) */
+    const val SHOP_PHONE = "0912000999"
     const val SHIPPING_FEE = 20_000L
     const val FREE_SHIP_FROM = 500_000L
     const val DEPOSIT_RATE = 0.3
@@ -46,10 +48,10 @@ object Pricing {
         return product.price + sizeExtra + addons
     }
 
-    fun shipping(subtotal: Long, delivery: DeliveryMethod): Long = when {
+    fun shipping(subtotal: Long, delivery: DeliveryMethod, s: ShopSettings = Shop.settings): Long = when {
         delivery == DeliveryMethod.PICKUP -> 0
-        subtotal == 0L || subtotal >= ShopConfig.FREE_SHIP_FROM -> 0
-        else -> ShopConfig.SHIPPING_FEE
+        subtotal == 0L || subtotal >= s.freeShipFrom -> 0
+        else -> s.shippingFee
     }
 
     /** Tiền cọc 30%, làm tròn đến nghìn đồng. */

@@ -109,7 +109,7 @@ fun LoyaltyStampCard(doneOrders: Int) {
             Canvas(Modifier.fillMaxWidth().padding(vertical = 12.dp).height(1.dp)) {
                 drawLine(Gold.copy(alpha = .7f), Offset(0f, 0f), Offset(size.width, 0f), strokeWidth = 2f, pathEffect = PathEffect.dashPathEffect(floatArrayOf(6f, 6f)))
             }
-            Text(if (n == 0 && doneOrders > 0) "Bạn vừa đủ 6 dấu, phần thưởng bánh miếng đã vào ví."
+            Text(if (n == 0 && doneOrders > 0) "Bạn đã đủ 6 dấu, phần quà bánh miếng đã được thêm vào ví."
                 else "Mỗi đơn hoàn thành, tiệm đóng một dấu. Còn ${Promos.STAMPS_PER_REWARD - n} dấu nữa là có bánh miếng tặng bạn.",
                 style = Bakery.type.muted.copy(fontSize = 12.5.sp), color = Espresso.copy(alpha = .8f))
         }
@@ -149,7 +149,7 @@ fun BirthdayCard(birthday: String, draft: String, onDraft: (String) -> Unit, onS
         }
         Column(Modifier.padding(start = 18.dp, end = 18.dp, top = 12.dp, bottom = 16.dp)) {
             if (birthday.isBlank()) {
-                Text("Cho tiệm biết ngày sinh, voucher quà sinh nhật (tối đa 60.000đ) sẽ tự vào ví đúng tháng.",
+                Text("Lưu ngày sinh để nhận voucher quà sinh nhật (tối đa 60.000đ), tự động vào ví đúng tháng sinh nhật.",
                     style = Bakery.type.body.copy(fontSize = 13.5.sp), color = Espresso.copy(alpha = .85f))
                 Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                     BakeryTextField(draft, onDraft, Modifier.weight(1f), placeholder = "Ngày/tháng, ví dụ 05/12")
@@ -182,7 +182,7 @@ fun ReferralCard(code: String, friendsDone: Int, canEnterCode: Boolean, draft: S
                 }
                 HalfTicket("Bạn nhận", "20K", Espresso, Gold, Modifier.weight(1f))
             }
-            Text("Bạn bè nhập mã khi đăng ký nhận ngay 20.000đ. Khi họ đặt đơn đầu, tiệm gửi bạn 20.000đ.",
+            Text("Bạn bè nhập mã khi đăng ký sẽ nhận ngay 20.000đ. Khi họ đặt đơn đầu tiên, bạn cũng nhận 20.000đ.",
                 style = Bakery.type.muted.copy(fontSize = 12.5.sp), color = Espresso.copy(alpha = .8f), modifier = Modifier.padding(top = 10.dp))
             Row(Modifier.padding(top = 12.dp), verticalAlignment = Alignment.CenterVertically) {
                 Box(Modifier.weight(1f).clip(RoundedCornerShape(10.dp)).background(Cream)

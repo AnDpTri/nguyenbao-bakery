@@ -1,4 +1,22 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 package vn.nguyenbao.bakery.ui.orders
+
+import vn.nguyenbao.bakery.domain.model.PaymentMethod
+
+import androidx.compose.runtime.remember
+
+import androidx.compose.foundation.layout.FlowRow
+
+import vn.nguyenbao.bakery.domain.model.Shop
+import vn.nguyenbao.bakery.ui.components.SoftButton
+
+import vn.nguyenbao.bakery.domain.model.ShopConfig
+
+import androidx.compose.ui.platform.LocalContext
+
+import android.net.Uri
+
+import android.content.Intent
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -72,8 +90,9 @@ import vn.nguyenbao.bakery.ui.theme.Bakery
 import vn.nguyenbao.bakery.util.TimeUtil
 
 @Composable
-fun OrdersScreen(highlightId: String?, contentPadding: PaddingValues, onMessage: (String) -> Unit) {
-    val vm = appViewModel { OrdersViewModel(it.auth, it.orders) }
+fun OrdersScreen(highlightId: String?, contentPadding: PaddingValues, onMessage: (String) -> Unit, onReordered: () -> Unit = {}) {
+    val vm = appViewModel { OrdersViewModel(it.auth, it.orders, it.cart, it.reviews) }
+    val reviewed by vm.reviewed.collectAsStateWithLifecycle()
     val all by vm.list.collectAsStateWithLifecycle()
     val c = Bakery.colors
     LaunchedEffect(Unit) { vm.messages.flow.collect(onMessage) }
@@ -93,14 +112,28 @@ fun OrdersScreen(highlightId: String?, contentPadding: PaddingValues, onMessage:
             itemsIndexed(shown, key = { _, o -> o.id }) { i, o ->
                 Box(Modifier.appearIn(i)) { OrderCard(o, vm.expanded == o.id, vm.busy == o.id,
                     onToggle = { vm.expanded = if (vm.expanded == o.id) null else o.id },
-                    onAccept = { vm.respond(o.id, true) }, onDecline = { vm.respond(o.id, false) }, onCancel = { vm.cancel(o.id) }) }
+                    onAccept = { vm.respond(o.id, true) }, onDecline = { vm.respond(o.id, false) }, onCancel = { r -> vm.cancel(o.id, r) },
+                    onReorder = { vm.reorder(o, onReordered) }, reviewed = o.id in reviewed,
+                    onReview = { st, cm -> vm.review(o, st, cm) }, onMessage = onMessage) }
             }
         }
     }
 }
 
 @Composable
-private fun OrderCard(o: Order, open: Boolean, busy: Boolean, onToggle: () -> Unit, onAccept: () -> Unit, onDecline: () -> Unit, onCancel: () -> Unit) {
+private fun OrderCard(o: Order, open: Boolean, busy: Boolean, onToggle: () -> Unit, onAccept: () -> Unit, onDecline: () -> Unit,
+                      onCancel: (String) -> Unit, onReorder: () -> Unit = {}, reviewed: Boolean = true,
+                      onReview: (Int, String) -> Unit = { _, _ -> }, onMessage: (String) -> Unit = {}) {
+    val ctx = LocalContext.current
+    var dialog by remember { mutableStateOf<String?>(null) }
+    when (dialog) {
+        "qr" -> DepositQrDialog(o, { dialog = null }, onMessage)
+        "cancel" -> CancelDialog(o.id, { dialog = null }) { r -> dialog = null; onCancel(r) }
+        "review" -> ReviewDialog(o, { dialog = null }) { st, cm -> dialog = null; onReview(st, cm) }
+    }
+    // Cần chuyển cọc: đơn chọn đặt cọc (chờ xác nhận/đang làm), hoặc đơn đặt riêng sau khi khách chốt giá; tiệm đã khai báo tài khoản nhận
+    val needDeposit = (o.payment == PaymentMethod.DEPOSIT || o.isCustom) && o.total > 0 && !o.depositPaid &&
+        (o.status == OrderStatus.IN_PROGRESS || (o.status == OrderStatus.WAITING && !o.isCustom)) && Shop.settings.canTakeDeposit
     val c = Bakery.colors
     BakeryCard {
         Row(Modifier.fillMaxWidth().clickable(onClick = onToggle), verticalAlignment = Alignment.Top) {
@@ -131,8 +164,17 @@ private fun OrderCard(o: Order, open: Boolean, busy: Boolean, onToggle: () -> Un
                 }
             }
         }
-        if (o.status == OrderStatus.CANCELLED && o.quoteNote.isNotBlank() && o.total == 0L)
-            Text("Lý do: ${o.quoteNote}", style = Bakery.type.muted, color = c.bad, modifier = Modifier.padding(top = 6.dp))
+        if (o.status == OrderStatus.CANCELLED && (o.cancelReason.isNotBlank() || (o.quoteNote.isNotBlank() && o.total == 0L)))
+            Text("Lý do: ${o.cancelReason.ifBlank { o.quoteNote }}", style = Bakery.type.muted, color = c.bad, modifier = Modifier.padding(top = 6.dp))
+        // Tình trạng tiền: đã cọc / đã thanh toán / tiệm sẽ hoàn cọc
+        when {
+            o.needsRefund -> Text("Tiệm sẽ hoàn ${o.deposit.vnd()} tiền cọc cho bạn", style = Bakery.type.muted, color = c.accentInk, modifier = Modifier.padding(top = 4.dp))
+            o.paid -> Text("Đã thanh toán đủ", style = Bakery.type.muted, color = c.ok, modifier = Modifier.padding(top = 4.dp))
+            o.depositPaid -> Text("Tiệm đã nhận cọc ${o.deposit.vnd()}", style = Bakery.type.muted, color = c.ok, modifier = Modifier.padding(top = 4.dp))
+        }
+        if (needDeposit) PrimaryButton("Chuyển cọc ${o.deposit.vnd()}", { dialog = "qr" }, Modifier.fillMaxWidth().padding(top = 10.dp), small = true, icon = Ico.Money)
+        if (o.status == OrderStatus.DONE && !reviewed && !o.isCustom)
+            SoftButton("Đánh giá bánh", { dialog = "review" }, Modifier.padding(top = 10.dp), icon = Ico.Star)
         if (open) {
             Divider(Modifier.padding(vertical = 12.dp))
             Timeline(o)
@@ -141,7 +183,14 @@ private fun OrderCard(o: Order, open: Boolean, busy: Boolean, onToggle: () -> Un
                 lines.forEach { l -> KeyValue("${l.name} ×${l.quantity}", (l.unitPrice * l.quantity).vnd()) }
                 if (o.shippingFee > 0) KeyValue("Phí giao hàng", o.shippingFee.vnd())
             }
-            if (o.status == OrderStatus.WAITING) Row(Modifier.padding(top = 10.dp)) { OutlineButton("Hủy đơn", onCancel, small = true, enabled = !busy) }
+            // Hỏi nhanh tiệm về đơn: gọi điện hoặc nhắn Zalo (mở app gọi/Zalo của máy)
+            FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (o.status == OrderStatus.WAITING) OutlineButton("Hủy đơn", { dialog = "cancel" }, small = true, enabled = !busy)
+                SoftButton("Gọi tiệm", { ctx.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${Shop.settings.phone}"))) }, icon = Ico.Phone)
+                SoftButton("Nhắn Zalo", { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://zalo.me/${Shop.settings.phone}"))) }, icon = Ico.Chat)
+                // Đơn bánh có sẵn đã xong hoặc đã huỷ: một chạm đặt lại y như cũ
+                if (!o.isCustom && o.lines.isNotEmpty() && !o.status.isActive) SoftButton("Đặt lại", onReorder, icon = Ico.Cart)
+            }
         } else TextLink("Xem trạng thái ›", onToggle, Modifier.padding(top = 6.dp))
     }
 }

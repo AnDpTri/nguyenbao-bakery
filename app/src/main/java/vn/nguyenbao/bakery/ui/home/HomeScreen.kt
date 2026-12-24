@@ -1,5 +1,9 @@
 package vn.nguyenbao.bakery.ui.home
 
+import androidx.compose.animation.animateContentSize
+
+import androidx.compose.runtime.derivedStateOf
+
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
@@ -147,7 +151,8 @@ fun HomeScreen(
     Box(Modifier.weight(1f)) {
     LazyVerticalGrid(
         columns = GridCells.Fixed(2), modifier = Modifier.fillMaxSize(), state = grid,
-        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 14.dp, bottom = contentPadding.calculateBottomPadding() + 20.dp),
+        // chừa thêm chỗ dưới cùng để hàng cuối cuộn lên được, không bị nút nổi "Nhận voucher" che
+        contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 14.dp, bottom = contentPadding.calculateBottomPadding() + 84.dp),
         horizontalArrangement = Arrangement.spacedBy(14.dp), verticalArrangement = Arrangement.spacedBy(16.dp),
     ) {
         // Lời chúc ngắn gọi tên khách: ấm áp, không bán gì
@@ -186,7 +191,7 @@ fun HomeScreen(
         if (s.loading) items(4) { ShimmerCard() }
         else if (s.products.isEmpty()) item(span = full) {
             EmptyState(if (s.quick == QuickFilter.FAVORITE) Ico.Heart else Ico.Search, when {
-                s.quick == QuickFilter.FAVORITE -> "Bạn chưa lưu chiếc nào. Thấy bánh ưng thì bấm trái tim, tiệm giữ lại ở đây."
+                s.quick == QuickFilter.FAVORITE -> "Bạn chưa lưu mẫu bánh nào. Bấm biểu tượng trái tim ở mẫu bạn thích để lưu lại tại đây."
                 s.query.isNotBlank() -> "Không tìm thấy “${s.query.trim()}”"
                 else -> "Chưa có bánh trong mục này"
             })
@@ -199,14 +204,10 @@ fun HomeScreen(
         if (!s.loading && s.products.size % 2 == 1) item { CustomPromoCard(onCustomOrder) }
         item(span = full) { AdvisorBanner(onAdvisor) }
     }
-    // Nút nổi "Nhận voucher": lối vào ví ưu đãi, Lịch Mùa Vọng (giống cách LayerZ đặt ở cạnh phải)
-    Column(Modifier.align(Alignment.BottomEnd).padding(end = 14.dp, bottom = contentPadding.calculateBottomPadding() + 14.dp)
-        .clip(RoundedCornerShape(16.dp)).background(Color(0xFF5E1A1E)).clickable(onClick = onPromos).padding(horizontal = 12.dp, vertical = 9.dp),
-        horizontalAlignment = Alignment.CenterHorizontally) {
-        BIcon(Ico.Tag, size = 20.dp, tint = Color(0xFFE6C998))
-        Text("Nhận\nvoucher", style = Bakery.type.muted.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold, lineHeight = 13.sp),
-            color = Color.White, textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 2.dp))
-    }
+    // Nút nổi "Nhận voucher": lối vào ví ưu đãi, Lịch Mùa Vọng (giống cách LayerZ đặt ở cạnh phải).
+    // Ở đầu trang thì hiện đủ chữ; cuộn xuống thì thu thành nút tròn nhỏ để không che tên bánh, giá.
+    val compact by remember { derivedStateOf { grid.firstVisibleItemIndex > 0 || grid.isScrollInProgress } }
+    VoucherEntry(compact, contentPadding.calculateBottomPadding(), onPromos)
     }
     // Dải nền sau thanh trạng thái để nội dung cuộn không đè lên giờ, pin
     Box(Modifier.fillMaxWidth().windowInsetsTopHeight(WindowInsets.statusBars).background(c.background))

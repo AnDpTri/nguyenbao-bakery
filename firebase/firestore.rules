@@ -4,22 +4,68 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{db}/documents {
     function signedIn() { return request.auth != null; }
-    function isAdmin() {
-      return signedIn() && get(/databases/$(db)/documents/users/$(request.auth.uid)).data.role == 'ADMIN';
+    function me() { return get(/databases/$(db)/documents/users/$(request.auth.uid)).data; }
+    function isAdmin() { return signedIn() && me().role == 'ADMIN'; }
+    // Nhân viên: xem và xử lý đơn, không sửa thực đơn, cài đặt, người dùng
+    function isStaff() { return signedIn() && me().role in ['ADMIN', 'STAFF']; }
+    function notBlocked() {
+      return !exists(/databases/$(db)/documents/users/$(request.auth.uid)) || me().get('blocked', false) == false;
     }
     function onlyChanged(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
 
-    // Hồ sơ người dùng. Khách tự đăng ký luôn là CUSTOMER, không tự nâng quyền được.
+    // ----- Cài đặt tiệm (phí giao, ngưỡng miễn phí, nhận đơn hay tạm nghỉ). Thiếu tài liệu thì dùng mặc định.
+    function shopDoc() { return /databases/$(db)/documents/settings/shop; }
+    function shop(key, fallback) { return exists(shopDoc()) ? get(shopDoc()).data.get(key, fallback) : fallback; }
+
+    // ----- Kiểm giá từng dòng món với thực đơn: giá = giá món + phụ thu cỡ (nếu là bánh kem) + phụ kiện.
+    // Phụ thu cỡ và giá phụ kiện phải khớp ShopConfig.sizes / ShopConfig.addons trong app.
+    function sizeExtra(i) { return [0, 60000, 120000][i]; }
+    function addonsPrice(ids) { return (ids.hasAny(['candle']) ? 10000 : 0) + (ids.hasAny(['card']) ? 15000 : 0); }
+    function lineOk(l) {
+      let p = get(/databases/$(db)/documents/products/$(l.productId)).data;
+      return l.quantity is int && l.quantity >= 1 && l.quantity <= 50
+        && l.sizeIndex is int && l.sizeIndex >= 0 && l.sizeIndex <= 2
+        && l.addonIds is list && l.addonIds.size() <= 3
+        && p.get('available', true) == true
+        && l.unitPrice == p.price + (p.get('sized', false) == true ? sizeExtra(l.sizeIndex) : 0) + addonsPrice(l.addonIds);
+    }
+    function lineTotal(ls, i) { return ls.size() > i ? ls[i].unitPrice * ls[i].quantity : 0; }
+    // Tối đa 6 dòng món mỗi đơn (MAX_LINES trong app): luật không có vòng lặp nên kiểm từng chỉ số
+    function linesOk(ls) {
+      return ls.size() >= 1 && ls.size() <= 6
+        && lineOk(ls[0])
+        && (ls.size() < 2 || lineOk(ls[1])) && (ls.size() < 3 || lineOk(ls[2]))
+        && (ls.size() < 4 || lineOk(ls[3])) && (ls.size() < 5 || lineOk(ls[4]))
+        && (ls.size() < 6 || lineOk(ls[5]));
+    }
+    function linesSum(ls) {
+      return lineTotal(ls, 0) + lineTotal(ls, 1) + lineTotal(ls, 2) + lineTotal(ls, 3) + lineTotal(ls, 4) + lineTotal(ls, 5);
+    }
+    // Phí giao đúng cài đặt tiệm; nhận tại tiệm thì 0
+    function shippingOk(o) {
+      return o.delivery == 'PICKUP' ? o.shippingFee == 0
+        : o.shippingFee == (o.subtotal >= shop('freeShipFrom', 500000) ? 0 : shop('shippingFee', 20000));
+    }
+    // Trần giảm giá: mọi ưu đãi hợp lệ cộng lại không quá phí giao + 50% tiền bánh và không quá phí giao + 200.000đ
+    function discountOk(o) {
+      let d = o.get('discount', 0);
+      return d >= 0 && d <= o.shippingFee + o.subtotal / 2 && d <= o.shippingFee + 200000;
+    }
+
+    // Hồ sơ người dùng. Khách tự đăng ký luôn là CUSTOMER, không tự nâng quyền hay tự bỏ chặn.
     match /users/{uid} {
-      allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
-      allow create: if signedIn() && request.auth.uid == uid && request.resource.data.role == 'CUSTOMER';
-      allow update: if isAdmin() || (signedIn() && request.auth.uid == uid && onlyChanged(['name', 'phone', 'address']));
-      allow delete: if isAdmin();
+      allow read: if signedIn() && (request.auth.uid == uid || isStaff());
+      allow create: if signedIn() && request.auth.uid == uid && request.resource.data.role == 'CUSTOMER'
+        && request.resource.data.get('blocked', false) == false;
+      allow update: if isAdmin() || (signedIn() && request.auth.uid == uid && onlyChanged(['name', 'phone', 'address', 'addresses', 'email', 'isGuest']));
+      // Khách tự xoá tài khoản của mình (yêu cầu của Google Play)
+      allow delete: if isAdmin() || (signedIn() && request.auth.uid == uid);
     }
 
     // Thực đơn: ai cũng xem được, chỉ quản trị sửa.
     match /categories/{id} { allow read: if true; allow write: if isAdmin(); }
     match /products/{id}   { allow read: if true; allow write: if isAdmin(); }
+    match /settings/{id}   { allow read: if true; allow write: if isAdmin(); }
 
     // Bộ đếm cấp mã đơn: người đã đăng nhập chỉ được tăng đúng 1 đơn vị.
     match /counters/{id} {
@@ -32,23 +78,48 @@ service cloud.firestore {
 
     // Đơn hàng và yêu cầu đặt riêng.
     match /orders/{id} {
-      allow read: if signedIn() && (resource.data.userId == request.auth.uid || isAdmin());
-      allow create: if signedIn()
+      allow read: if signedIn() && (resource.data.userId == request.auth.uid || isStaff());
+      allow create: if signedIn() && notBlocked() && shop('acceptingOrders', true) == true
         && request.resource.data.userId == request.auth.uid
         && request.resource.data.status == 'WAITING'
-        // Tổng = tiền bánh + phí giao − giảm (voucher, đặt sớm Noel, combo); giảm không âm và không vượt tiền bánh + phí giao
-        && request.resource.data.get('discount', 0) >= 0
-        && request.resource.data.get('discount', 0) <= request.resource.data.subtotal + request.resource.data.shippingFee
-        && request.resource.data.total == request.resource.data.subtotal + request.resource.data.shippingFee - request.resource.data.get('discount', 0)
-        && (request.resource.data.isCustom == false || request.resource.data.total == 0);
-      // Khách chỉ được: chấp nhận/từ chối báo giá, hoặc hủy đơn khi tiệm chưa xác nhận.
-      allow update: if isAdmin() || (signedIn() && resource.data.userId == request.auth.uid && onlyChanged(['status']) && (
+        && request.resource.data.get('depositPaid', false) == false && request.resource.data.get('paid', false) == false
+        && (request.resource.data.isCustom == true
+          // Đơn đặt riêng: chưa có giá, chờ tiệm báo
+          ? request.resource.data.total == 0
+          // Đơn bánh có sẵn: giá từng món khớp thực đơn, tổng khớp, phí giao đúng, giảm giá trong trần
+          : linesOk(request.resource.data.lines)
+            && request.resource.data.subtotal == linesSum(request.resource.data.lines)
+            && shippingOk(request.resource.data)
+            && discountOk(request.resource.data)
+            && request.resource.data.total == request.resource.data.subtotal + request.resource.data.shippingFee - request.resource.data.get('discount', 0));
+      // Khách chỉ được: chấp nhận/từ chối báo giá, hoặc hủy đơn (kèm lý do) khi tiệm chưa xác nhận.
+      allow update: if isStaff() || (signedIn() && resource.data.userId == request.auth.uid && onlyChanged(['status', 'cancelReason', 'cancelledBy']) && (
         (resource.data.status == 'QUOTED' && request.resource.data.status in ['IN_PROGRESS', 'CANCELLED']) ||
         (resource.data.status == 'WAITING' && request.resource.data.status == 'CANCELLED')));
       allow delete: if false;
     }
 
+    // Đánh giá: mỗi đơn đã hoàn thành được đánh giá một lần, bởi đúng người đặt. Quản trị ẩn được đánh giá spam.
+    match /reviews/{orderId} {
+      allow read: if true;
+      allow create: if signedIn() && request.resource.data.userId == request.auth.uid
+        && get(/databases/$(db)/documents/orders/$(orderId)).data.userId == request.auth.uid
+        && get(/databases/$(db)/documents/orders/$(orderId)).data.status == 'DONE'
+        && request.resource.data.stars is int && request.resource.data.stars >= 1 && request.resource.data.stars <= 5
+        && request.resource.data.comment is string && request.resource.data.comment.size() <= 300
+        && request.resource.data.get('hidden', false) == false;
+      allow update: if isAdmin() && onlyChanged(['hidden']);
+      allow delete: if isAdmin();
+    }
+
+    // Chiến dịch voucher: khách đã đăng nhập tra mã, chỉ quản trị tạo/sửa.
+    match /campaigns/{code} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
+
     // Ưu đãi của từng khách: ví voucher, Lịch Mùa Vọng, ngày sinh, mã người giới thiệu. Chỉ chủ tài khoản đọc/ghi.
+    // (Khách tự ghi ví nên mức giảm khi đặt đơn bị chặn trần ở discountOk.)
     match /promos/{uid} {
       allow read, write: if signedIn() && request.auth.uid == uid;
     }

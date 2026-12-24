@@ -66,6 +66,22 @@ class AdminOrdersViewModel(private val orders: OrderRepository) : ViewModel() {
     val quoteNotes = mutableStateMapOf<String, String>()
     var busy by mutableStateOf<String?>(null); private set
     var rejecting by mutableStateOf<Order?>(null)
+    /** Tìm đơn theo mã, tên hoặc số điện thoại khách (tìm trên mọi tab) */
+    var query by mutableStateOf("")
+
+    fun matches(o: Order): Boolean {
+        val q = query.trim().lowercase().removePrefix("#")
+        if (q.isEmpty()) return true
+        val digits = q.filter(Char::isDigit)
+        return o.id.lowercase().contains(q) || o.customerName.lowercase().contains(q) ||
+            (digits.length >= 3 && o.customerPhone.filter(Char::isDigit).contains(digits))
+    }
+
+    /** Đánh dấu tiền: đã nhận cọc / đã thu đủ (bỏ chọn được nếu bấm nhầm) */
+    fun setPaid(o: Order, deposit: Boolean, paid: Boolean) =
+        act(o.id, when { paid -> "${o.id}: đã thu đủ tiền"; deposit -> "${o.id}: đã nhận cọc"; else -> "${o.id}: bỏ đánh dấu tiền" }) {
+            orders.setPaid(o.id, deposit, paid)
+        }
     val messages = UiMessages()
 
     fun sendQuote(o: Order) {

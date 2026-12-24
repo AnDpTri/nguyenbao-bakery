@@ -1,5 +1,23 @@
 package vn.nguyenbao.bakery.ui.account
 
+import androidx.compose.runtime.remember
+
+import androidx.compose.material3.TextButton
+
+import androidx.compose.material3.AlertDialog
+
+import vn.nguyenbao.bakery.ui.components.TextLink
+
+import vn.nguyenbao.bakery.domain.model.Shop
+
+import android.net.Uri
+
+import android.content.Intent
+
+import vn.nguyenbao.bakery.ui.auth.SocialSignIn
+
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -56,7 +74,7 @@ fun AccountScreen(onBack: (() -> Unit)?, onMessage: (String) -> Unit, onPromos: 
                 Logo(56.dp)
                 Column(Modifier.padding(start = 12.dp)) {
                     Text(vm.name.ifBlank { "Chưa có tên" }, style = Bakery.type.h2)
-                    Text("${vm.roleLabel} · ${vm.email}", style = Bakery.type.muted, color = c.muted)
+                    Text(listOf(vm.roleLabel, vm.email).filter { it.isNotBlank() }.joinToString(" · "), style = Bakery.type.muted, color = c.muted)
                 }
             }
             // Lối vào ví ưu đãi: voucher, Lịch Mùa Vọng, thẻ tích dấu, quà sinh nhật, mã giới thiệu
@@ -69,15 +87,53 @@ fun AccountScreen(onBack: (() -> Unit)?, onMessage: (String) -> Unit, onPromos: 
                 }
                 Text("›", style = Bakery.type.h2, color = c.accentInk)
             }
-            BakeryTextField(vm.name, { vm.name = it }, label = "Họ và tên", maxLength = 50)
-            BakeryTextField(vm.phone, { vm.phone = it }, label = "Số điện thoại", keyboardType = KeyboardType.Phone, maxLength = 15)
-            BakeryTextField(vm.address, { vm.address = it }, label = "Địa chỉ giao mặc định", placeholder = "Số nhà, đường, phường", maxLength = 120)
-            PrimaryButton("Lưu thông tin", { vm.save(onMessage) }, Modifier.fillMaxWidth(), loading = vm.saving)
+            val profile by vm.profile.collectAsStateWithLifecycle()
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            var confirmDelete by remember { mutableStateOf(false) }
+            // Chế độ khách: mời lưu thành tài khoản (email hoặc Google/Facebook) để không mất đơn khi đổi máy
+            if (profile?.isGuest == true) BakeryCard(background = c.accentSoft, bordered = false) {
+                Text("Bạn đang dùng chế độ khách", style = Bakery.type.title, color = c.accentInk)
+                Text("Đơn đã đặt vẫn được giữ. Lưu thành tài khoản để xem lại đơn khi đổi máy hoặc cài lại app.",
+                    style = Bakery.type.muted, color = c.text, modifier = Modifier.padding(top = 2.dp, bottom = 8.dp))
+                BakeryTextField(vm.name, { vm.name = it }, label = "Họ và tên", maxLength = 50)
+                BakeryTextField(vm.phone, { vm.phone = it }, label = "Số điện thoại", keyboardType = KeyboardType.Phone, maxLength = 15)
+                BakeryTextField(vm.upEmail, { vm.upEmail = it }, label = "Email", keyboardType = KeyboardType.Email)
+                BakeryTextField(vm.upPassword, { vm.upPassword = it }, label = "Mật khẩu", password = true)
+                PrimaryButton("Lưu tài khoản", { vm.upgrade(onMessage) }, Modifier.fillMaxWidth().padding(top = 6.dp), loading = vm.upgrading)
+                SocialSignIn(onGoogle = { vm.linkGoogle(it, onMessage) }, onFacebook = { vm.linkFacebook(it, onMessage) },
+                    onGuest = null, onError = onMessage)
+            } else {
+                BakeryTextField(vm.name, { vm.name = it }, label = "Họ và tên", maxLength = 50)
+                BakeryTextField(vm.phone, { vm.phone = it }, label = "Số điện thoại", keyboardType = KeyboardType.Phone, maxLength = 15)
+                PrimaryButton("Lưu thông tin", { vm.save(onMessage) }, Modifier.fillMaxWidth(), loading = vm.saving)
+            }
+            // Sổ địa chỉ: nhiều địa chỉ, chọn mặc định; giỏ hàng tự điền địa chỉ mặc định
+            if (profile?.isStaff != true) AddressBook(profile?.addresses.orEmpty(), vm.name, vm.phone) { vm.saveAddresses(it, onMessage) }
             BakeryCard {
                 KeyValue("Nguồn dữ liệu", if (vm.usesFirebase) "Firebase" else "Demo trong máy")
                 KeyValue("Phiên bản", "1.0.0", Modifier.padding(top = 6.dp))
+                Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    TextLink("Chính sách quyền riêng tư", { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(PRIVACY_URL))) })
+                    TextLink("Gọi tiệm", { ctx.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${Shop.settings.phone}"))) })
+                }
             }
-            OutlineButton("Đăng xuất", vm::signOut, Modifier.fillMaxWidth())
+            // Khách thoát ra là mất tài khoản tạm (và đơn đã đặt): nói rõ trước khi bấm
+            if (profile?.isGuest == true) Text("Thoát chế độ khách sẽ không xem lại được đơn đã đặt trên máy này. Hãy lưu tài khoản trước.",
+                style = Bakery.type.muted, color = c.muted)
+            OutlineButton(if (profile?.isGuest == true) "Thoát chế độ khách" else "Đăng xuất", vm::signOut, Modifier.fillMaxWidth())
+            // Xoá tài khoản (yêu cầu của Google Play): hỏi lại trước khi xoá
+            if (profile?.isGuest != true && profile?.isAdmin != true)
+                TextLink("Xoá tài khoản", { confirmDelete = true }, Modifier.align(Alignment.CenterHorizontally))
+            if (confirmDelete) AlertDialog(onDismissRequest = { confirmDelete = false }, containerColor = c.surface,
+                title = { Text("Xoá tài khoản?", style = Bakery.type.h2) },
+                text = { Text("Hồ sơ, sổ địa chỉ và ví ưu đãi sẽ bị xoá, không khôi phục được. Đơn đã đặt vẫn lưu ở tiệm cho sổ sách.",
+                    style = Bakery.type.body, color = c.text) },
+                confirmButton = { TextButton({ confirmDelete = false; vm.deleteAccount(onMessage) }, enabled = !vm.deleting) {
+                    Text("Xoá vĩnh viễn", color = c.bad, style = Bakery.type.label) } },
+                dismissButton = { TextButton({ confirmDelete = false }) { Text("Giữ tài khoản", color = c.text, style = Bakery.type.label) } })
         }
     }
 }
+
+/** Trang chính sách quyền riêng tư (Firebase Hosting) */
+const val PRIVACY_URL = "https://nguyenbao-bakery.web.app/privacy.html"

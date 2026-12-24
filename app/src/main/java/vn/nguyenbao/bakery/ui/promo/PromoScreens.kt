@@ -1,5 +1,7 @@
 package vn.nguyenbao.bakery.ui.promo
 
+import vn.nguyenbao.bakery.ui.components.Ico
+
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
@@ -90,7 +92,7 @@ fun Voucher.badge(): String = when (kind) {
 
 @Composable
 fun PromoScreen(onBack: () -> Unit, onAdvent: () -> Unit) {
-    val vm = appViewModel { PromoViewModel(it.promos, it.orders, it.auth) }
+    val vm = appViewModel { PromoViewModel(it.promos, it.orders, it.auth, it.campaigns) }
     val c = Bakery.colors
     val profile by vm.profile.collectAsStateWithLifecycle()
     val wallet by vm.wallet.collectAsStateWithLifecycle()
@@ -118,6 +120,14 @@ fun PromoScreen(onBack: () -> Unit, onAdvent: () -> Unit) {
             if (wallet.isEmpty()) item { Text("Ví đang trống. Nhận voucher ở trên hoặc mở quà trong Lịch Mùa Vọng.", style = Bakery.type.body, color = c.muted) }
             wallet.forEachIndexed { i, v -> item(key = "w" + v.id) { Box(Modifier.appearIn(i)) { VoucherCard(v) } } }
 
+            // Nhập mã voucher tiệm phát (tờ rơi, fanpage, tin nhắn)
+            item { PromoSection("Nhập mã voucher") }
+            item {
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    BakeryTextField(vm.codeDraft, { vm.codeDraft = it.uppercase().take(16) }, Modifier.weight(1f), placeholder = "Ví dụ: NOEL2026")
+                    SoftButton("Nhận", vm::redeemCode, icon = Ico.Tag)
+                }
+            }
             item { PromoSection("Thẻ tích dấu") }
             item { LoyaltyStampCard(done) }
 

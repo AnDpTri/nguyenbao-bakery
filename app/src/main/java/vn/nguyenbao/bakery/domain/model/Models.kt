@@ -1,7 +1,13 @@
 package vn.nguyenbao.bakery.domain.model
 
 /** Vai trò người dùng. Quyền thật được kiểm tra ở Firestore Security Rules. */
-enum class Role { CUSTOMER, ADMIN }
+/** Vai trò: khách hàng, nhân viên (chỉ xử lý đơn), quản trị (toàn quyền). */
+enum class Role(val label: String) { CUSTOMER("Khách hàng"), STAFF("Nhân viên"), ADMIN("Quản trị") }
+
+/** Một địa chỉ trong sổ địa chỉ giao hàng của khách. */
+data class SavedAddress(val label: String, val receiver: String, val phone: String, val address: String) {
+    val oneLine get() = listOf(receiver, phone, address).filter { it.isNotBlank() }.joinToString(" · ")
+}
 
 data class UserProfile(
     val uid: String,
@@ -10,8 +16,17 @@ data class UserProfile(
     val phone: String = "",
     val address: String = "",
     val role: Role = Role.CUSTOMER,
+    /** Sổ địa chỉ giao hàng, địa chỉ đầu tiên là mặc định */
+    val addresses: List<SavedAddress> = emptyList(),
+    /** Đang dùng chế độ khách (chưa có tài khoản): đơn vẫn lưu, có thể lưu thành tài khoản sau */
+    val isGuest: Boolean = false,
+    /** Bị tiệm chặn (bom hàng nhiều lần): vẫn xem được thực đơn nhưng không đặt được đơn */
+    val blocked: Boolean = false,
+    val createdAt: Long = 0,
 ) {
     val isAdmin get() = role == Role.ADMIN
+    /** Vào được phía quản trị (quản trị hoặc nhân viên) */
+    val isStaff get() = role == Role.ADMIN || role == Role.STAFF
     /** Tên gọi thân mật trên trang chủ: lấy từ cuối của họ tên. */
     val shortName get() = name.trim().substringAfterLast(' ').ifBlank { name }
 }
@@ -83,6 +98,9 @@ data class OrderLine(
     val quantity: Int,
     val unitPrice: Long,
     val cakeText: String = "",
+    /** Cỡ và phụ kiện đã chọn: lưu kèm để luật Firestore kiểm lại đúng giá */
+    val sizeIndex: Int = 0,
+    val addonIds: List<String> = emptyList(),
 )
 
 /** Thông tin riêng của đơn đặt bánh theo yêu cầu. */
@@ -123,7 +141,16 @@ data class Order(
     val completedAt: Long = 0,
     val note: String = "",
     val quoteNote: String = "",
+    /** Tiệm đã nhận cọc / đã thu đủ tiền */
+    val depositPaid: Boolean = false,
+    val paid: Boolean = false,
+    /** Lý do hủy (khách chọn khi hủy, hoặc tiệm ghi khi từ chối) */
+    val cancelReason: String = "",
+    /** Ai hủy: "customer" hoặc "shop" */
+    val cancelledBy: String = "",
 ) {
+    /** Đơn đã cọc mà bị hủy: tiệm cần hoàn cọc cho khách */
+    val needsRefund get() = status == OrderStatus.CANCELLED && depositPaid && !paid
     val summary: String
         get() = custom?.summary ?: lines.joinToString(", ") { l ->
             buildString {

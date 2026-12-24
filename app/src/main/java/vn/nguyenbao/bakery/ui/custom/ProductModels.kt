@@ -46,7 +46,7 @@ object ProductModels {
     const val HOSTING = "https://nguyenbao-bakery.web.app/models/"
 
     /** Tăng số này mỗi khi đăng lại bản gốc, để máy đã xem không giữ file cũ trong bộ nhớ đệm. */
-    private const val HI_VERSION = 2
+    private const val HI_VERSION = 5
 
     private var cache: Set<String>? = null
 

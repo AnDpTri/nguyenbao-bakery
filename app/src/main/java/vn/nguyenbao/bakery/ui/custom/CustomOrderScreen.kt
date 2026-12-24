@@ -1,5 +1,7 @@
 package vn.nguyenbao.bakery.ui.custom
 
+import androidx.compose.ui.platform.LocalContext
+
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
@@ -93,7 +95,7 @@ fun CustomOrderScreen(onBack: () -> Unit, onSubmitted: (String) -> Unit) {
 
     Column(Modifier.fillMaxSize().background(c.background).imePadding()) {
         TopNav("Đặt bánh riêng", onBack = { if (vm.step > 0) vm.back() else onBack() }, modifier = Modifier.statusBarsPadding(),
-            trailing = { TextLink("Chat với AI", { vm.agentMode = true }) })
+            trailing = { TextLink("Chat với trợ lý", { vm.agentMode = true }) })
         Column(Modifier.weight(1f).verticalScroll(scroll).padding(horizontal = 18.dp).padding(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
             StepHeader(vm.steps, vm.step)
@@ -142,7 +144,8 @@ private fun StepHeader(steps: List<String>, step: Int) {
 @Composable
 private fun DesignStep(vm: CustomOrderViewModel) {
     val c = Bakery.colors
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) vm.referenceImage = uri }
+    val ctx = LocalContext.current
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) vm.pickPhoto(uri, ctx.contentResolver) }
     AiFillCard(vm)
     SectionCard("Kích thước & số tầng", "Bắt buộc") {
         ChipGroup(ShopConfig.customSizes.map { it.first }, vm.size, { vm.size = it })
@@ -189,14 +192,15 @@ private fun DesignStep(vm: CustomOrderViewModel) {
         }
     }
     SectionCard("Xem trước chiếc bánh", "Không bắt buộc") {
-        Text("Chọn xong ở trên thì tạo ảnh để hình dung, thích thì dựng luôn mô hình 3D để xoay xem.",
+        Text("Chọn xong các mục trên, bạn có thể tạo ảnh minh hoạ và dựng mô hình 3D để xoay xem trước.",
             style = Bakery.type.muted, color = c.muted)
-        if (vm.aiImage != null || vm.model3d != null) PreviewSwitcher(vm.color, if (vm.model3d != null) 240.dp else 200.dp, vm.aiImage, vm.model3d)
+        if (vm.aiImage != null || vm.model3d != null || vm.userPhoto != null)
+            PreviewSwitcher(vm.color, if (vm.model3d != null) 240.dp else 200.dp, vm.aiImage, vm.model3d, vm.userPhoto)
         CakeAiSteps(vm)
     }
 }
 
-/** Thẻ "Tả bánh, AI điền giúp": khách viết bằng lời, trợ lý chọn sẵn cỡ, tầng, vị, màu, chữ. */
+/** Thẻ "Mô tả bánh, trợ lý điền giúp": khách viết bằng lời, trợ lý chọn sẵn cỡ, tầng, vị, màu, chữ. */
 @Composable
 private fun AiFillCard(vm: CustomOrderViewModel) {
     val c = Bakery.colors
@@ -209,8 +213,8 @@ private fun AiFillCard(vm: CustomOrderViewModel) {
                 BIcon(Ico.Spark, size = 18.dp, tint = c.onPrimary)
             }
             Column(Modifier.padding(start = 10.dp)) {
-                Text("Tả bánh, AI điền giúp", style = Bakery.type.title, color = c.onPrimary)
-                Text("Gõ ngắn như nhắn tin, em điền sẵn các mục bên dưới", style = Bakery.type.muted, color = c.onPrimary.copy(alpha = .8f))
+                Text("Mô tả bánh, trợ lý điền giúp", style = Bakery.type.title, color = c.onPrimary)
+                Text("Viết ngắn gọn như nhắn tin, trợ lý sẽ điền sẵn các mục bên dưới", style = Bakery.type.muted, color = c.onPrimary.copy(alpha = .8f))
             }
         }
         OutlinedTextField(
@@ -282,7 +286,7 @@ private fun ConfirmStep(vm: CustomOrderViewModel) {
             style = Bakery.type.muted, color = c.text, modifier = Modifier.padding(top = 4.dp), textAlign = TextAlign.Start)
         // Cảnh báo khi mẫu đã chọn vượt ngân sách khách đưa ra
         val budgetMax = listOf(400_000L, 600_000L, 1_000_000L, Long.MAX_VALUE)[vm.budget]
-        if (lo > budgetMax) Text("Mẫu này dự kiến vượt mức ${s.budget}. Bạn hạ cỡ, bớt tầng, hoặc cứ gửi để tiệm cân đối.",
+        if (lo > budgetMax) Text("Mẫu này dự kiến vượt mức ${s.budget}. Bạn có thể giảm cỡ, bớt tầng, hoặc cứ gửi để tiệm tư vấn phương án phù hợp.",
             style = Bakery.type.muted, color = c.warn, modifier = Modifier.padding(top = 6.dp))
     }
 }

@@ -67,7 +67,7 @@ class FirebaseModel3DService(
         }))
     } catch (e: Exception) {
         Log.w(TAG, "model3d", e)
-        Result.failure(IllegalStateException("Mạng chập chờn, chưa dựng được mô hình 3D."))
+        Result.failure(IllegalStateException("Kết nối mạng không ổn định, chưa dựng được mô hình 3D."))
     }
 
     private companion object { const val TAG = "Model3D" }

@@ -1,5 +1,7 @@
 package vn.nguyenbao.bakery.data.demo
 
+import vn.nguyenbao.bakery.domain.model.SavedAddress
+
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -62,6 +64,35 @@ class DemoAuthRepository : AuthRepository {
         _current.update { it?.copy(name = name.trim(), phone = phone.trim(), address = address.trim()) }
         return Result.success(Unit)
     }
+
+    override suspend fun signInWithGoogle(idToken: String): Result<UserProfile> =
+        Result.failure(IllegalStateException("Bản demo chưa kết nối máy chủ nên chưa đăng nhập bằng Google được."))
+
+    override suspend fun signInWithFacebook(accessToken: String): Result<UserProfile> =
+        Result.failure(IllegalStateException("Bản demo chưa kết nối máy chủ nên chưa đăng nhập bằng Facebook được."))
+
+    override suspend fun signInAsGuest(): Result<UserProfile> {
+        val u = UserProfile("demo-guest", "Khách", "", role = Role.CUSTOMER, isGuest = true)
+        _current.value = u
+        return Result.success(u)
+    }
+
+    override suspend fun upgradeGuest(name: String, email: String, phone: String, password: String): Result<UserProfile> {
+        val u = (_current.value ?: return Result.failure(IllegalStateException("Bạn chưa đăng nhập.")))
+            .copy(name = name.trim(), email = email.trim(), phone = phone.trim(), isGuest = false)
+        users += u; _current.value = u
+        return Result.success(u)
+    }
+
+    override suspend fun saveAddresses(list: List<SavedAddress>): Result<Unit> {
+        _current.update { it?.copy(addresses = list) }
+        return Result.success(Unit)
+    }
+
+    override suspend fun deleteAccount(): Result<Unit> { _current.value = null; return Result.success(Unit) }
+
+    /** Danh sách người dùng mẫu cho màn quản lý khách hàng (bản demo) */
+    fun demoUsers(): List<UserProfile> = users.toList()
 
     override fun signOut() { _current.value = null }
 }
@@ -145,8 +176,11 @@ class DemoOrderRepository : OrderRepository {
     override suspend fun respondToQuote(orderId: String, accept: Boolean) =
         change(orderId, setOf(OrderStatus.QUOTED)) { it.copy(status = if (accept) OrderStatus.IN_PROGRESS else OrderStatus.CANCELLED) }
 
-    override suspend fun cancelByCustomer(orderId: String) =
-        change(orderId, setOf(OrderStatus.WAITING)) { it.copy(status = OrderStatus.CANCELLED) }
+    override suspend fun cancelByCustomer(orderId: String, reason: String) =
+        change(orderId, setOf(OrderStatus.WAITING)) { it.copy(status = OrderStatus.CANCELLED, cancelReason = reason.trim(), cancelledBy = "customer") }
+
+    override suspend fun setPaid(orderId: String, depositPaid: Boolean, paid: Boolean) =
+        change(orderId, OrderStatus.entries.toSet()) { it.copy(depositPaid = depositPaid || paid, paid = paid) }
 
     override suspend fun sendQuote(orderId: String, price: Long, note: String) =
         change(orderId, setOf(OrderStatus.WAITING, OrderStatus.QUOTED)) {
@@ -164,7 +198,7 @@ class DemoOrderRepository : OrderRepository {
     }
 
     override suspend fun reject(orderId: String, reason: String) =
-        change(orderId, setOf(OrderStatus.WAITING, OrderStatus.QUOTED)) { it.copy(status = OrderStatus.CANCELLED, quoteNote = reason.trim()) }
+        change(orderId, setOf(OrderStatus.WAITING, OrderStatus.QUOTED)) { it.copy(status = OrderStatus.CANCELLED, quoteNote = reason.trim(), cancelReason = reason.trim(), cancelledBy = "shop") }
 
     companion object {
         fun nextStatus(s: OrderStatus) = when (s) {

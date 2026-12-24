@@ -25,6 +25,18 @@ import vn.nguyenbao.bakery.domain.repository.CatalogRepository
 import vn.nguyenbao.bakery.domain.repository.Model3DRepository
 import vn.nguyenbao.bakery.domain.repository.OrderRepository
 import vn.nguyenbao.bakery.domain.repository.PromoRepository
+import vn.nguyenbao.bakery.domain.repository.SettingsRepository
+import vn.nguyenbao.bakery.domain.repository.UserAdminRepository
+import vn.nguyenbao.bakery.domain.repository.ReviewRepository
+import vn.nguyenbao.bakery.domain.repository.CampaignRepository
+import vn.nguyenbao.bakery.data.firebase.FirestoreSettingsRepository
+import vn.nguyenbao.bakery.data.firebase.FirestoreUserAdminRepository
+import vn.nguyenbao.bakery.data.firebase.FirestoreReviewRepository
+import vn.nguyenbao.bakery.data.firebase.FirestoreCampaignRepository
+import vn.nguyenbao.bakery.data.demo.DemoSettingsRepository
+import vn.nguyenbao.bakery.data.demo.DemoUserAdminRepository
+import vn.nguyenbao.bakery.data.demo.DemoReviewRepository
+import vn.nguyenbao.bakery.data.demo.DemoCampaignRepository
 
 /**
  * Nơi tạo các Repository một lần cho cả app (dependency injection thủ công).
@@ -45,6 +57,11 @@ class AppContainer(context: Context) {
     }
     val promos: PromoRepository =
         if (usesFirebase) FirestorePromoRepository(auth) else DemoPromoRepository()
+    val settings: SettingsRepository = if (usesFirebase) FirestoreSettingsRepository() else DemoSettingsRepository()
+    val users: UserAdminRepository = if (usesFirebase) FirestoreUserAdminRepository()
+        else DemoUserAdminRepository((auth as DemoAuthRepository).demoUsers())
+    val reviews: ReviewRepository = if (usesFirebase) FirestoreReviewRepository() else DemoReviewRepository()
+    val campaigns: CampaignRepository = if (usesFirebase) FirestoreCampaignRepository() else DemoCampaignRepository()
     val cart = CartRepository()
     val favorites = FavoritesRepository()
 }

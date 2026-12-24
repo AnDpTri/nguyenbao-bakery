@@ -1,5 +1,13 @@
 package vn.nguyenbao.bakery.ui.custom
 
+import kotlinx.coroutines.withContext
+
+import kotlinx.coroutines.Dispatchers
+
+import android.graphics.BitmapFactory
+
+import android.content.ContentResolver
+
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -96,6 +104,27 @@ class CustomOrderViewModel(private val auth: AuthRepository, private val orders:
     var color by mutableIntStateOf(0)
     var cakeText by mutableStateOf("")
     var referenceImage by mutableStateOf<Uri?>(null)
+        private set
+
+    /** Ảnh bánh có sẵn khách chọn (thu về tối đa 1280px): đính kèm phiếu và dùng được để dựng 3D. */
+    var userPhoto by mutableStateOf<Bitmap?>(null); private set
+
+    /** Khách chọn ảnh từ máy: giữ đường dẫn để gửi kèm phiếu, đọc ảnh nền để xem trước và dựng 3D. */
+    fun pickPhoto(uri: Uri, resolver: ContentResolver) {
+        referenceImage = uri
+        viewModelScope.launch {
+            userPhoto = withContext(Dispatchers.IO) { decodeScaled(uri, resolver, 1280) }
+            model3d = null; modelError = null
+        }
+    }
+
+    private fun decodeScaled(uri: Uri, resolver: ContentResolver, maxSide: Int): Bitmap? = runCatching {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        var sample = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= maxSide) sample *= 2
+        resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) }
+    }.getOrNull()
     val dates = TimeUtil.customDates()
     var date by mutableIntStateOf(0)
     var time by mutableIntStateOf(1)
@@ -159,8 +188,9 @@ class CustomOrderViewModel(private val auth: AuthRepository, private val orders:
         return listOf("lo", "md", "hi").map { File(dir, "${id}_$it.glb") }.filter { it.exists() && it.length() > 0 }
     }
 
-    fun buildModel() {
-        val img = aiImage ?: return
+    /** Dựng 3D từ ảnh AI (mặc định) hoặc từ ảnh có sẵn của khách ([fromPhoto]). */
+    fun buildModel(fromPhoto: Boolean = false) {
+        val img = (if (fromPhoto) userPhoto else aiImage) ?: return
         val dir = cacheDir ?: return
         if (!modelRepo.available) { modelError = "Dựng mô hình 3D cần kết nối máy chủ của tiệm."; return }
         modelJob?.cancel()
@@ -192,7 +222,7 @@ class CustomOrderViewModel(private val auth: AuthRepository, private val orders:
                     else -> modelProgress = job.progress.coerceIn(0, 99)
                 }
             }
-            fail("Dựng 3D lâu hơn thường lệ. Bạn thử lại sau.")
+            fail("Việc dựng 3D đang lâu hơn thường lệ. Bạn thử lại sau ít phút.")
         }
     }
 
@@ -251,7 +281,7 @@ class CustomOrderViewModel(private val auth: AuthRepository, private val orders:
 
     fun next() {
         error = null
-        if (step == 0 && cakeText.isBlank()) { error = "Nhập chữ viết lên bánh, hoặc gõ \"Không\" nếu để trơn."; return }
+        if (step == 0 && cakeText.isBlank()) { error = "Nhập chữ muốn viết lên bánh, hoặc gõ \"Không\" nếu không cần chữ."; return }
         if (step == 1 && delivery == DeliveryMethod.SHIP && address.trim().length < 6) { error = "Nhập địa chỉ giao bánh."; return }
         step = (step + 1).coerceAtMost(2)
     }

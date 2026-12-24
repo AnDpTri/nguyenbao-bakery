@@ -19,3 +19,6 @@ firebase/hosting/public/models/
 *.aab
 # Mô hình 3D bản gốc đang chờ sửa: giữ trên máy, không đưa vào git
 firebase/hosting/_cho_sua/
+
+# Khoá ký debug dùng chung (để trên Drive, không đưa lên GitHub công khai)
+app/debug.keystore

@@ -2,6 +2,8 @@
 
 package vn.nguyenbao.bakery.ui.components
 
+import android.util.Base64
+
 import androidx.annotation.DrawableRes
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
@@ -88,6 +90,7 @@ enum class Ico(@DrawableRes val res: Int) {
     User(R.drawable.ic_user), Users(R.drawable.ic_users), Grid(R.drawable.ic_grid), Money(R.drawable.ic_money),
     Swap(R.drawable.ic_swap), Tag(R.drawable.ic_tag), Wallet(R.drawable.ic_wallet), Calendar(R.drawable.ic_calendar),
     Star(R.drawable.ic_star), Candle(R.drawable.ic_candle), Card(R.drawable.ic_card), Cutlery(R.drawable.ic_cutlery),
+    Phone(R.drawable.ic_phone),
 }
 
 @Composable
@@ -121,8 +124,12 @@ fun cakeDrawable(key: String): Int = when (key) {
 @Composable
 fun CakeImage(imageKey: String, modifier: Modifier = Modifier, imageUrl: String = "", contentDescription: String? = null) {
     if (imageUrl.isNotBlank()) {
+        // Ảnh mẫu khách gửi khi chưa có Cloud Storage được lưu dạng data URI: giải mã thành byte cho Coil
+        val model: Any = remember(imageUrl) {
+            if (imageUrl.startsWith("data:image")) Base64.decode(imageUrl.substringAfter(","), Base64.DEFAULT) else imageUrl
+        }
         AsyncImage(
-            model = imageUrl, contentDescription = contentDescription, contentScale = ContentScale.Crop,
+            model = model, contentDescription = contentDescription, contentScale = ContentScale.Crop,
             placeholder = painterResource(cakeDrawable(imageKey)), error = painterResource(cakeDrawable(imageKey)),
             modifier = modifier.background(Bakery.colors.soft),
         )

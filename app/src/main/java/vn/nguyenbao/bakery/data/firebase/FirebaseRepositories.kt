@@ -1,5 +1,27 @@
 package vn.nguyenbao.bakery.data.firebase
 
+import vn.nguyenbao.bakery.domain.model.SavedAddress
+
+import com.google.firebase.auth.GoogleAuthProvider
+
+import com.google.firebase.auth.FirebaseUser
+
+import com.google.firebase.auth.FacebookAuthProvider
+
+import com.google.firebase.auth.EmailAuthProvider
+
+import com.google.firebase.auth.AuthCredential
+
+import java.io.ByteArrayOutputStream
+
+import com.google.firebase.FirebaseApp
+
+import android.util.Base64
+
+import android.graphics.BitmapFactory
+
+import android.graphics.Bitmap
+
 import android.net.Uri
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthInvalidCredentialsException
@@ -105,6 +127,70 @@ class FirebaseAuthRepository(
         val uid = auth.currentUser?.uid ?: error("Bạn chưa đăng nhập.")
         db.collection(Col.USERS).document(uid)
             .set(mapOf("name" to name.trim(), "phone" to phone.trim(), "address" to address.trim()), SetOptions.merge()).await()
+        Unit
+    }
+
+    override suspend fun signInWithGoogle(idToken: String): Result<UserProfile> =
+        signInWithCredential(GoogleAuthProvider.getCredential(idToken, null))
+
+    override suspend fun signInWithFacebook(accessToken: String): Result<UserProfile> =
+        signInWithCredential(FacebookAuthProvider.getCredential(accessToken))
+
+    /** Đăng nhập bằng tài khoản mạng xã hội; đang là khách thì nối vào tài khoản khách để giữ đơn đã đặt. */
+    private suspend fun signInWithCredential(cred: AuthCredential): Result<UserProfile> = attempt {
+        val guest = auth.currentUser?.takeIf { it.isAnonymous }
+        val user = if (guest != null) {
+            runCatching { guest.linkWithCredential(cred).await().user!! }
+                .getOrElse { auth.signInWithCredential(cred).await().user!! } // tài khoản đã có sẵn: đăng nhập thẳng
+        } else auth.signInWithCredential(cred).await().user!!
+        ensureProfile(user, fromGuest = guest != null && guest.uid == user.uid)
+    }
+
+    override suspend fun signInAsGuest(): Result<UserProfile> = attempt {
+        ensureProfile(auth.signInAnonymously().await().user!!)
+    }
+
+    override suspend fun upgradeGuest(name: String, email: String, phone: String, password: String): Result<UserProfile> = attempt {
+        val guest = auth.currentUser?.takeIf { it.isAnonymous } ?: error("Bạn đang không ở chế độ khách.")
+        guest.linkWithCredential(EmailAuthProvider.getCredential(email.trim(), password)).await()
+        db.collection(Col.USERS).document(guest.uid).set(
+            mapOf("name" to name.trim(), "email" to email.trim(), "phone" to phone.trim(), "isGuest" to false), SetOptions.merge(),
+        ).await()
+        db.collection(Col.USERS).document(guest.uid).get().await().toUser().also { _current.value = it }
+    }
+
+    override suspend fun saveAddresses(list: List<SavedAddress>): Result<Unit> = attempt {
+        val uid = auth.currentUser?.uid ?: error("Bạn chưa đăng nhập.")
+        db.collection(Col.USERS).document(uid).set(mapOf("addresses" to list.map { it.toMap() }), SetOptions.merge()).await()
+        Unit
+    }
+
+    /** Tạo hồ sơ Firestore lần đầu đăng nhập bằng Google/Facebook/khách; đã có thì cập nhật cờ khách. */
+    private suspend fun ensureProfile(fu: FirebaseUser, fromGuest: Boolean = false): UserProfile {
+        val ref = db.collection(Col.USERS).document(fu.uid)
+        val snap = ref.get().await()
+        if (!snap.exists()) {
+            ref.set(mapOf("name" to (fu.displayName ?: if (fu.isAnonymous) "Khách" else ""), "email" to fu.email.orEmpty(),
+                "phone" to fu.phoneNumber.orEmpty(), "address" to "", "role" to Role.CUSTOMER.name,
+                "isGuest" to fu.isAnonymous, "createdAt" to TimeUtil.now())).await()
+        } else if (fromGuest || (snap.getBoolean("isGuest") == true && !fu.isAnonymous)) {
+            // khách vừa nối Google/Facebook: điền tên, email từ tài khoản đó nếu đang trống
+            val patch = mutableMapOf<String, Any>("isGuest" to false)
+            if (snap.getString("name").isNullOrBlank() || snap.getString("name") == "Khách") fu.displayName?.let { patch["name"] = it }
+            if (snap.getString("email").isNullOrBlank()) fu.email?.let { patch["email"] = it }
+            ref.set(patch, SetOptions.merge()).await()
+        }
+        return ref.get().await().toUser().also { _current.value = it }
+    }
+
+    override suspend fun deleteAccount(): Result<Unit> = attempt {
+        val fu = auth.currentUser ?: error("Bạn chưa đăng nhập.")
+        // Xoá tài khoản đăng nhập trước: nếu Firebase đòi đăng nhập lại thì hồ sơ vẫn còn nguyên
+        try { fu.delete().await() } catch (e: com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException) {
+            error("Vì an toàn, bạn đăng xuất rồi đăng nhập lại, sau đó xoá tài khoản ngay.")
+        }
+        runCatching { db.collection(Col.USERS).document(fu.uid).delete().await() }
+        runCatching { db.collection("promos").document(fu.uid).delete().await() }
         Unit
     }
 
@@ -215,11 +301,14 @@ class FirestoreOrderRepository(
     }
 
     override suspend fun submitCustomRequest(user: UserProfile, request: NewCustomRequest): Result<String> = attempt {
-        // Tải ảnh mẫu lên Cloud Storage trước (nếu khách có chọn)
+        // Ảnh mẫu: ưu tiên Cloud Storage; dự án chưa bật Storage (cần gói Blaze) thì nén nhỏ và lưu thẳng vào phiếu,
+        // để khách vẫn gửi được phiếu và quản trị vẫn xem được ảnh.
         val imageUrl = request.referenceImageUri?.let { uri ->
-            val ref = storage.reference.child("custom_refs/${user.uid}/${TimeUtil.now()}.jpg")
-            ref.putFile(Uri.parse(uri)).await()
-            ref.downloadUrl.await().toString()
+            runCatching {
+                val ref = storage.reference.child("custom_refs/${user.uid}/${TimeUtil.now()}.jpg")
+                ref.putFile(Uri.parse(uri)).await()
+                ref.downloadUrl.await().toString()
+            }.getOrElse { inlinePhoto(Uri.parse(uri)) }
         }.orEmpty()
         create("YC0", "nextCustom") { id ->
             Order(id = id, userId = user.uid, customerName = user.name, customerPhone = user.phone, isCustom = true,
@@ -229,6 +318,23 @@ class FirestoreOrderRepository(
         }
     }
 
+    /** Ảnh nén thành chuỗi data URI (cạnh dài ≤ 900px, ≤ 300 KB) để lưu trong tài liệu Firestore (giới hạn 1 MB). */
+    private fun inlinePhoto(uri: Uri): String = runCatching {
+        val resolver = FirebaseApp.getInstance().applicationContext.contentResolver
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+        var sample = 1
+        while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 900) sample *= 2
+        val bmp = resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) }
+            ?: return ""
+        var quality = 80
+        var bytes: ByteArray
+        do {
+            val out = ByteArrayOutputStream(); bmp.compress(Bitmap.CompressFormat.JPEG, quality, out); bytes = out.toByteArray(); quality -= 15
+        } while (bytes.size > 300_000 && quality > 20)
+        "data:image/jpeg;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP)
+    }.getOrDefault("")
+
     private suspend fun update(orderId: String, fields: Map<String, Any>): Unit {
         db.collection(Col.ORDERS).document(orderId).update(fields).await()
     }
@@ -237,8 +343,12 @@ class FirestoreOrderRepository(
         update(orderId, mapOf("status" to (if (accept) OrderStatus.IN_PROGRESS else OrderStatus.CANCELLED).name))
     }
 
-    override suspend fun cancelByCustomer(orderId: String): Result<Unit> = attempt {
-        update(orderId, mapOf("status" to OrderStatus.CANCELLED.name))
+    override suspend fun cancelByCustomer(orderId: String, reason: String): Result<Unit> = attempt {
+        update(orderId, mapOf("status" to OrderStatus.CANCELLED.name, "cancelReason" to reason.trim(), "cancelledBy" to "customer"))
+    }
+
+    override suspend fun setPaid(orderId: String, depositPaid: Boolean, paid: Boolean): Result<Unit> = attempt {
+        update(orderId, mapOf("depositPaid" to (depositPaid || paid), "paid" to paid))
     }
 
     override suspend fun sendQuote(orderId: String, price: Long, note: String): Result<Unit> = attempt {
@@ -264,6 +374,6 @@ class FirestoreOrderRepository(
     }
 
     override suspend fun reject(orderId: String, reason: String): Result<Unit> = attempt {
-        update(orderId, mapOf("status" to OrderStatus.CANCELLED.name, "quoteNote" to reason.trim()))
+        update(orderId, mapOf("status" to OrderStatus.CANCELLED.name, "quoteNote" to reason.trim(), "cancelReason" to reason.trim(), "cancelledBy" to "shop"))
     }
 }

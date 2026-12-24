@@ -1,5 +1,9 @@
 package vn.nguyenbao.bakery.ui.admin
 
+import androidx.compose.runtime.remember
+
+import vn.nguyenbao.bakery.ui.components.ChipGroup
+
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -67,6 +71,7 @@ import vn.nguyenbao.bakery.ui.theme.Bakery
 import vn.nguyenbao.bakery.util.TimeUtil
 
 data class DayRevenue(val label: String, val amount: Long, val isToday: Boolean)
+data class TopItem(val name: String, val quantity: Int, val revenue: Long)
 
 data class DashboardState(
     val revenueToday: Long = 0,
@@ -77,6 +82,11 @@ data class DashboardState(
     val inProgress: Int = 0,
     val week: List<DayRevenue> = emptyList(),
     val todayDeliveries: List<Order> = emptyList(),
+    /** Số đơn hoàn thành hôm nay và giá trị trung bình mỗi đơn */
+    val ordersToday: Int = 0,
+    val avgOrder: Long = 0,
+    /** 3 món bán nhiều nhất trong 7 ngày */
+    val topWeek: List<TopItem> = emptyList(),
     val catalogEmpty: Boolean = false,
     /** Còn món của thực đơn mẫu cũ (ảnh minh hoạ) */
     val catalogOutdated: Boolean = false,
@@ -110,7 +120,7 @@ fun AdminHomeScreen(onOpenOrders: (Int) -> Unit, onAccount: () -> Unit, onMessag
     val change = if (s.revenueYesterday > 0) ((s.revenueToday - s.revenueYesterday) * 100 / s.revenueYesterday) else null
 
     Column(Modifier.fillMaxSize().background(c.background)) {
-        AdminHeader("Tổng quan", TimeUtil.longToday(), onAccount)
+        AdminHeader("Tổng quan", TimeUtil.longToday())
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)
             .padding(top = 16.dp, bottom = contentPadding.calculateBottomPadding() + 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
@@ -128,7 +138,9 @@ fun AdminHomeScreen(onOpenOrders: (Int) -> Unit, onAccount: () -> Unit, onMessag
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 StatCard(Ico.Money, "Doanh thu hôm nay", s.revenueToday.vnd(),
-                    change?.let { (if (it >= 0) "+" else "") + "$it% so với hôm qua" } ?: "Đơn đã hoàn thành", c.primary, c.soft, Modifier.weight(1f), null)
+                    change?.let { (if (it >= 0) "▲ " else "▼ ") + "${kotlin.math.abs(it)}% so với hôm qua" } ?: "Chưa có số hôm qua",
+                    c.primary, c.soft, Modifier.weight(1f),
+                    subColor = when { change == null -> c.muted; change >= 0 -> c.ok; else -> c.bad }, onClick = null)
                 StatCard(Ico.Receipt, "Đơn chờ xác nhận", s.waiting.toString(), "Bấm để xử lý", c.warn, c.warnSoft, Modifier.weight(1f)) { onOpenOrders(0) }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -141,6 +153,39 @@ fun AdminHomeScreen(onOpenOrders: (Int) -> Unit, onAccount: () -> Unit, onMessag
                     Text("Hôm nay ${millions(s.revenueToday)} triệu", style = Bakery.type.muted, color = c.muted)
                 }
                 RevenueBars(s.week)
+                Divider(Modifier.padding(top = 12.dp))
+                Row(Modifier.fillMaxWidth().padding(top = 10.dp)) {
+                    KeyValueCol("Đơn xong hôm nay", s.ordersToday.toString(), Modifier.weight(1f))
+                    KeyValueCol("Trung bình mỗi đơn", if (s.avgOrder > 0) s.avgOrder.vnd() else "—", Modifier.weight(1f))
+                }
+            }
+            // Báo cáo theo khoảng ngày: doanh thu, số đơn, tỉ lệ hủy, món bán chạy; xuất file CSV
+            val allOrders by vm.allOrders.collectAsStateWithLifecycle()
+            val rs = remember(allOrders, vm.range) { rangeStats(allOrders, vm.range) }
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            BakeryCard {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Báo cáo", style = Bakery.type.title, modifier = Modifier.weight(1f))
+                    TextLink("Xuất file CSV", { shareCsv(ctx, allOrders, rs) })
+                }
+                ChipGroup(RangeLabels, vm.range, { vm.range = it }, Modifier.padding(vertical = 8.dp))
+                Row(Modifier.fillMaxWidth()) {
+                    KeyValueCol("Doanh thu", rs.revenue.vnd(), Modifier.weight(1f))
+                    KeyValueCol("Đơn hoàn thành", rs.done.toString(), Modifier.weight(1f))
+                }
+                Row(Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                    KeyValueCol("Trung bình mỗi đơn", if (rs.avg > 0) rs.avg.vnd() else "—", Modifier.weight(1f))
+                    KeyValueCol("Tỉ lệ hủy", "${rs.cancelRate}% (${rs.cancelled}/${rs.total})", Modifier.weight(1f))
+                }
+                if (rs.top.isNotEmpty()) {
+                    Text("Bán chạy ${rs.label}", style = Bakery.type.label, modifier = Modifier.padding(top = 12.dp, bottom = 2.dp))
+                    rs.top.forEachIndexed { i, t ->
+                        Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                            Text("${i + 1}. ${t.name}", style = Bakery.type.body, modifier = Modifier.weight(1f), maxLines = 1)
+                            Text("${t.quantity} · ${t.revenue.vnd()}", style = Bakery.type.muted, color = c.muted)
+                        }
+                    }
+                }
             }
             BakeryCard {
                 Row(Modifier.fillMaxWidth().padding(bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -164,17 +209,29 @@ fun AdminHomeScreen(onOpenOrders: (Int) -> Unit, onAccount: () -> Unit, onMessag
     }
 }
 
+/** 1.890.000 → "1,9tr", 450.000 → "450k" cho nhãn trên cột */
+private fun shortMoney(v: Long): String = if (v >= 1_000_000) millions((v + 50_000) / 100_000 * 100_000).let { "${it}tr" } else "${v / 1000}k"
+
 private fun millions(v: Long): String =
     NumberFormat.getNumberInstance(Locale.forLanguageTag("vi-VN")).apply { maximumFractionDigits = 2 }.format(v / 1_000_000.0)
 
 @Composable
-private fun StatCard(icon: Ico, label: String, value: String, sub: String, fg: Color, bg: Color, modifier: Modifier, onClick: (() -> Unit)?) {
+private fun KeyValueCol(label: String, value: String, modifier: Modifier) {
+    Column(modifier) {
+        Text(label, style = Bakery.type.muted.copy(fontSize = 12.sp), color = Bakery.colors.muted)
+        Text(value, style = Bakery.type.title.copy(fontWeight = FontWeight.Bold))
+    }
+}
+
+@Composable
+private fun StatCard(icon: Ico, label: String, value: String, sub: String, fg: Color, bg: Color, modifier: Modifier,
+                     subColor: Color = fg, onClick: (() -> Unit)?) {
     val c = Bakery.colors
     BakeryCard(modifier.appearIn(), onClick = onClick) {
         Box(Modifier.size(34.dp).clip(RoundedCornerShape(10.dp)).background(bg), contentAlignment = Alignment.Center) { BIcon(icon, size = 18.dp, tint = fg) }
         Text(label, style = Bakery.type.muted, color = c.muted, modifier = Modifier.padding(top = 8.dp), maxLines = 1)
         CountUpText(value, Bakery.type.title.copy(fontSize = 20.sp, fontWeight = FontWeight.Bold), Modifier.padding(vertical = 2.dp))
-        Text(sub, style = Bakery.type.muted.copy(fontSize = 12.sp), color = fg, maxLines = 1)
+        Text(sub, style = Bakery.type.muted.copy(fontSize = 12.sp), color = subColor, maxLines = 1)
     }
 }
 
@@ -185,6 +242,8 @@ private fun RevenueBars(days: List<DayRevenue>) {
     Row(Modifier.fillMaxWidth().height(120.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
         days.forEach { d ->
             Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Bottom) {
+                if (d.amount > 0) Text(shortMoney(d.amount), style = Bakery.type.muted.copy(fontSize = 10.sp),
+                    color = if (d.isToday) c.text else c.muted, maxLines = 1)
                 Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.BottomCenter) {
                     Box(Modifier.fillMaxWidth().fillMaxHeight((d.amount.toFloat() / max).coerceIn(0.03f, 1f))
                         .clip(RoundedCornerShape(topStart = 6.dp, topEnd = 6.dp)).background(if (d.isToday) c.accent else c.soft))

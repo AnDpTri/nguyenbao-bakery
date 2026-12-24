@@ -1,5 +1,7 @@
 package vn.nguyenbao.bakery.ui.account
 
+import vn.nguyenbao.bakery.domain.model.SavedAddress
+
 import androidx.compose.ui.draw.clip
 
 import androidx.compose.foundation.clickable
@@ -42,11 +44,11 @@ import vn.nguyenbao.bakery.ui.theme.Bakery
 
 class AccountViewModel(private val auth: AuthRepository, private val cart: CartRepository, val usesFirebase: Boolean) : ViewModel() {
     private val user = auth.currentUser.value
-    var name by mutableStateOf(user?.name.orEmpty())
+    var name by mutableStateOf(user?.name.orEmpty().takeUnless { user?.isGuest == true && it == "Khách" }.orEmpty())
     var phone by mutableStateOf(user?.phone.orEmpty())
     var address by mutableStateOf(user?.address.orEmpty())
     val email = user?.email.orEmpty()
-    val roleLabel = if (user?.isAdmin == true) "Quản trị viên" else "Khách hàng"
+    val roleLabel = if (user?.isAdmin == true) "Quản trị viên" else if (user?.isGuest == true) "Chế độ khách" else "Khách hàng"
     var saving by mutableStateOf(false); private set
 
     fun save(onDone: (String) -> Unit) {
@@ -55,6 +57,49 @@ class AccountViewModel(private val auth: AuthRepository, private val cart: CartR
         viewModelScope.launch {
             auth.updateProfile(name, phone, address).onSuccess { onDone("Đã lưu thông tin") }.onFailure { onDone(it.message ?: "Lỗi") }
             saving = false
+        }
+    }
+
+    /** Hồ sơ hiện tại (sổ địa chỉ, cờ khách) cập nhật theo Firestore */
+    val profile = auth.currentUser
+
+    fun saveAddresses(list: List<SavedAddress>, onDone: (String) -> Unit) {
+        viewModelScope.launch {
+            auth.saveAddresses(list).onFailure { onDone(it.message ?: "Chưa lưu được sổ địa chỉ") }
+            // địa chỉ mặc định cũng là địa chỉ trong hồ sơ (dùng ở các màn cũ)
+            list.firstOrNull()?.let { auth.updateProfile(name, phone, it.address) }
+        }
+    }
+
+    // ----- Khách lưu thành tài khoản (giữ nguyên đơn đã đặt)
+    var upEmail by mutableStateOf("")
+    var upPassword by mutableStateOf("")
+    var upgrading by mutableStateOf(false); private set
+    fun upgrade(onDone: (String) -> Unit) {
+        if (name.trim().length < 2 || name.trim() == "Khách") { onDone("Nhập họ tên của bạn"); return }
+        if (!android.util.Patterns.EMAIL_ADDRESS.matcher(upEmail.trim()).matches()) { onDone("Email chưa đúng"); return }
+        if (upPassword.length < 6) { onDone("Mật khẩu ít nhất 6 ký tự"); return }
+        upgrading = true
+        viewModelScope.launch {
+            auth.upgradeGuest(name, upEmail, phone, upPassword)
+                .onSuccess { upPassword = ""; onDone("Đã lưu tài khoản, đơn cũ vẫn giữ nguyên") }
+                .onFailure { onDone(if ("already" in (it.message ?: "")) "Email này đã có tài khoản, bạn đăng nhập bằng email đó nhé." else it.message ?: "Chưa lưu được") }
+            upgrading = false
+        }
+    }
+    fun linkGoogle(idToken: String, onDone: (String) -> Unit) = viewModelScope.launch {
+        auth.signInWithGoogle(idToken).onSuccess { onDone("Đã nối tài khoản Google") }.onFailure { onDone(it.message ?: "Chưa nối được Google") }
+    }
+    fun linkFacebook(token: String, onDone: (String) -> Unit) = viewModelScope.launch {
+        auth.signInWithFacebook(token).onSuccess { onDone("Đã nối tài khoản Facebook") }.onFailure { onDone(it.message ?: "Chưa nối được Facebook") }
+    }
+
+    var deleting by mutableStateOf(false); private set
+    fun deleteAccount(onDone: (String) -> Unit) {
+        deleting = true
+        viewModelScope.launch {
+            auth.deleteAccount().onSuccess { cart.clear(); onDone("Đã xoá tài khoản") }.onFailure { onDone(it.message ?: "Chưa xoá được") }
+            deleting = false
         }
     }
 

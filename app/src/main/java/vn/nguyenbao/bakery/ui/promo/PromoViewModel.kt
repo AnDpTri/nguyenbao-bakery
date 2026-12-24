@@ -1,5 +1,7 @@
 package vn.nguyenbao.bakery.ui.promo
 
+import vn.nguyenbao.bakery.domain.repository.CampaignRepository
+
 import android.content.Intent
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -77,7 +79,8 @@ import vn.nguyenbao.bakery.ui.components.appearIn
 import vn.nguyenbao.bakery.ui.theme.Bakery
 import vn.nguyenbao.bakery.util.TimeUtil
 
-class PromoViewModel(private val promos: PromoRepository, orders: OrderRepository, private val auth: AuthRepository) : ViewModel() {
+class PromoViewModel(private val promos: PromoRepository, orders: OrderRepository, private val auth: AuthRepository,
+                     private val campaigns: CampaignRepository? = null) : ViewModel() {
     @OptIn(ExperimentalCoroutinesApi::class)
     private val myOrders = auth.currentUser.flatMapLatest { u -> if (u == null) flowOf(emptyList()) else orders.ordersOf(u.uid) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
@@ -106,7 +109,20 @@ class PromoViewModel(private val promos: PromoRepository, orders: OrderRepositor
         val d = birthdayDraft.trim()
         val ok = Regex("^(0?[1-9]|[12][0-9]|3[01])/(0?[1-9]|1[0-2])$").matches(d)
         if (!ok) { message = "Nhập ngày sinh dạng ngày/tháng, ví dụ 05/12"; return }
-        run("Đã lưu ngày sinh. Tháng sinh nhật bạn sẽ có quà.") { promos.setBirthday(d) }
+        run("Đã lưu ngày sinh. Bạn sẽ nhận quà vào tháng sinh nhật.") { promos.setBirthday(d) }
+    }
+    /** Mã voucher tiệm phát (tờ rơi, fanpage): nhập mã để nhận voucher vào ví */
+    var codeDraft by mutableStateOf("")
+    fun redeemCode() {
+        val code = codeDraft.trim()
+        if (code.length < 4) { message = "Nhập mã voucher tiệm gửi bạn"; return }
+        viewModelScope.launch {
+            val repo = campaigns ?: return@launch
+            repo.redeem(code, TimeUtil.now()).onSuccess { v ->
+                if (profile.value.vouchers.any { it.id == v.id }) message = "Bạn đã nhận mã này rồi"
+                else promos.claim(v).onSuccess { message = "Đã thêm \"${v.title}\" vào ví"; codeDraft = "" }.onFailure { message = it.message }
+            }.onFailure { message = it.message }
+        }
     }
     fun applyReferral() = run("Đã nhận quà chào bạn mới 20.000đ") { promos.applyReferral(referralDraft, myCode) }
     fun openToday(onGift: (Voucher) -> Unit) {

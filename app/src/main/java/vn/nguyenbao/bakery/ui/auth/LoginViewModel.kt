@@ -101,5 +101,26 @@ class LoginViewModel(private val auth: AuthRepository, val demoMode: Boolean,
         }
     }
 
+    /** Đăng nhập Google/Facebook/khách: cùng một luồng tải và báo lỗi */
+    private fun social(block: suspend () -> Result<*>) {
+        if (loading) return
+        loading = true; error = null
+        viewModelScope.launch { block().onFailure { error = friendly(it) }; loading = false }
+    }
+    fun google(idToken: String) = social { auth.signInWithGoogle(idToken) }
+    fun facebook(token: String) = social { auth.signInWithFacebook(token) }
+    fun guest() = social { auth.signInAsGuest() }
+    fun showError(msg: String) { error = msg }
+
+    private fun friendly(e: Throwable): String {
+        val m = e.message.orEmpty()
+        return when {
+            "ADMIN_ONLY_OPERATION" in m || "OPERATION_NOT_ALLOWED" in m || "not enabled" in m -> "Phương thức đăng nhập này hiện chưa được hỗ trợ."
+            "network" in m.lowercase() -> "Kết nối mạng không ổn định, bạn thử lại sau."
+            "already" in m && "credential" in m -> "Tài khoản này đã liên kết với phương thức đăng nhập khác. Bạn thử đăng nhập bằng email và mật khẩu."
+            else -> m.ifBlank { "Chưa đăng nhập được, bạn thử lại nhé." }
+        }
+    }
+
     fun demoSignIn(role: Role) { password = ""; (auth as? DemoAuthRepository)?.signInAs(role) }
 }

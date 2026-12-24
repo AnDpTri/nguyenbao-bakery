@@ -89,7 +89,8 @@ import vn.nguyenbao.bakery.ui.theme.BakeryShapes
 @Composable
 fun ProductDetailScreen(productId: String, initialSize: Int, onBack: () -> Unit, onAdded: (String) -> Unit,
                         onBuyNow: (String) -> Unit = onAdded, onOpenProduct: (String) -> Unit = {}) {
-    val vm = appViewModel(key = "detail-$productId-$initialSize") { ProductDetailViewModel(productId, initialSize, it.catalog, it.cart, it.favorites) }
+    val vm = appViewModel(key = "detail-$productId-$initialSize") { ProductDetailViewModel(productId, initialSize, it.catalog, it.cart, it.favorites, it.reviews) }
+    val reviews by vm.reviews.collectAsStateWithLifecycle()
     val data by vm.product.collectAsStateWithLifecycle()
     val related by vm.related.collectAsStateWithLifecycle()
     val favs by vm.favorites.collectAsStateWithLifecycle()
@@ -136,7 +137,8 @@ fun ProductDetailScreen(productId: String, initialSize: Int, onBack: () -> Unit,
                 Column {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(categoryLabel.uppercase(), style = Bakery.type.eyebrow, color = c.accentInk, modifier = Modifier.weight(1f))
-                        Rating(p.rating)
+                        // Có đánh giá thật thì dùng điểm trung bình của khách, chưa có thì dùng điểm mẫu
+                        Rating(if (reviews.isNotEmpty()) "%.1f".format(reviews.map { it.stars }.average()).replace(',', '.').toDouble() else p.rating)
                         Text(" · Đã bán ${p.sold}", style = Bakery.type.muted, color = c.muted)
                     }
                     Text(p.name, style = Bakery.type.display, modifier = Modifier.padding(top = 4.dp, bottom = 6.dp))
@@ -196,6 +198,18 @@ fun ProductDetailScreen(productId: String, initialSize: Int, onBack: () -> Unit,
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("Số lượng", style = Bakery.type.label, modifier = Modifier.weight(1f))
                     Stepper(vm.quantity, { vm.quantity = (vm.quantity - 1).coerceAtLeast(1) }, { vm.quantity = (vm.quantity + 1).coerceAtMost(50) })
+                }
+                if (reviews.isNotEmpty()) Column {
+                    Text("Khách nói gì (${reviews.size})", style = Bakery.type.h2, modifier = Modifier.padding(bottom = 8.dp))
+                    reviews.take(3).forEach { r ->
+                        Column(Modifier.fillMaxWidth().padding(bottom = 8.dp).clip(RoundedCornerShape(14.dp)).background(c.surface).padding(12.dp)) {
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                Text("★".repeat(r.stars) + "☆".repeat(5 - r.stars), color = c.accent, style = Bakery.type.body, modifier = Modifier.weight(1f))
+                                Text(r.name, style = Bakery.type.muted, color = c.muted)
+                            }
+                            if (r.comment.isNotBlank()) Text(r.comment, style = Bakery.type.body, modifier = Modifier.padding(top = 4.dp))
+                        }
+                    }
                 }
                 if (related.isNotEmpty()) Column(Modifier.padding(bottom = 8.dp)) {
                     Text("Thường mua kèm", style = Bakery.type.h2, modifier = Modifier.padding(bottom = 10.dp))

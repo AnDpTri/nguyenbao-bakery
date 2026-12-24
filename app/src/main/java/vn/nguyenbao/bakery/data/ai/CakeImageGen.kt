@@ -54,13 +54,13 @@ object FreeCakeImage {
                     when (con.responseCode) {
                         200 -> BitmapFactory.decodeStream(con.inputStream)?.let { Result.success(it) }
                             ?: Result.failure(IllegalStateException("Ảnh trả về bị lỗi, bạn thử lại nhé."))
-                        402, 429 -> Result.failure(IllegalStateException("Bản tạo ảnh miễn phí chỉ cho 1 ảnh mỗi 45 giây. Bạn chờ chút rồi bấm lại."))
+                        402, 429 -> Result.failure(IllegalStateException("Bản tạo ảnh miễn phí giới hạn 1 ảnh mỗi 45 giây. Bạn đợi một chút rồi thử lại."))
                         else -> Result.failure(IllegalStateException("Chưa tạo được ảnh (mã ${con.responseCode}), thử lại sau ít phút."))
                     }
                 } finally { con.disconnect() }
             } catch (e: Exception) {
                 Log.w(TAG, "free image", e)
-                Result.failure(IllegalStateException("Mạng chập chờn, chưa tạo được ảnh."))
+                Result.failure(IllegalStateException("Kết nối mạng không ổn định, chưa tạo được ảnh."))
             }
         }
 }

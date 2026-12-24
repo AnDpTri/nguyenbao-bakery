@@ -84,7 +84,7 @@ class WorkerModel3DService(
         Result.failure(e)
     } catch (e: Exception) {
         Log.w("Model3D", path.substringBefore('?'), e)
-        Result.failure(IllegalStateException("Mạng chập chờn, chưa dựng được mô hình 3D."))
+        Result.failure(IllegalStateException("Kết nối mạng không ổn định, chưa dựng được mô hình 3D."))
     }
 
     private class ServerMessage(message: String) : Exception(message)

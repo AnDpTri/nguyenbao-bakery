@@ -96,7 +96,7 @@ fun ChatScreen(onBack: () -> Unit, onOpenProduct: (String, Int) -> Unit, onCusto
             }
             Column(Modifier.weight(1f).padding(start = 10.dp)) {
                 Text("Tư vấn chọn bánh", style = Bakery.type.title)
-                Text("● Chọn từ tủ bánh hôm nay", style = Bakery.type.muted.copy(fontSize = 12.sp), color = c.ok)
+                Text("● Gợi ý từ tủ bánh hôm nay", style = Bakery.type.muted.copy(fontSize = 12.sp), color = c.ok)
             }
         }
         }

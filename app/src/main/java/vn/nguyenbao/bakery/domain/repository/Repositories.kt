@@ -1,5 +1,7 @@
 package vn.nguyenbao.bakery.domain.repository
 
+import vn.nguyenbao.bakery.domain.model.SavedAddress
+
 import android.graphics.Bitmap
 import java.io.File
 import kotlinx.coroutines.flow.Flow
@@ -31,6 +33,18 @@ interface AuthRepository {
     suspend fun register(name: String, email: String, phone: String, password: String): Result<UserProfile>
     suspend fun sendPasswordReset(email: String): Result<Unit>
     suspend fun updateProfile(name: String, phone: String, address: String): Result<Unit>
+    /** Đăng nhập bằng tài khoản Google (idToken lấy qua Credential Manager). Đang là khách thì nối vào để giữ đơn. */
+    suspend fun signInWithGoogle(idToken: String): Result<UserProfile>
+    /** Đăng nhập bằng Facebook (accessToken từ Facebook Login). Đang là khách thì nối vào để giữ đơn. */
+    suspend fun signInWithFacebook(accessToken: String): Result<UserProfile>
+    /** Dùng thử không cần tài khoản (Firebase ẩn danh) */
+    suspend fun signInAsGuest(): Result<UserProfile>
+    /** Khách lưu thành tài khoản email/mật khẩu, giữ nguyên đơn đã đặt */
+    suspend fun upgradeGuest(name: String, email: String, phone: String, password: String): Result<UserProfile>
+    /** Lưu sổ địa chỉ giao hàng */
+    suspend fun saveAddresses(list: List<SavedAddress>): Result<Unit>
+    /** Xoá tài khoản và hồ sơ của chính mình (đơn hàng giữ lại cho sổ sách của tiệm) */
+    suspend fun deleteAccount(): Result<Unit>
     fun signOut()
 }
 
@@ -81,12 +95,14 @@ interface OrderRepository {
     /** Khách chấp nhận hoặc từ chối báo giá */
     suspend fun respondToQuote(orderId: String, accept: Boolean): Result<Unit>
     /** Khách hủy đơn khi tiệm chưa xác nhận */
-    suspend fun cancelByCustomer(orderId: String): Result<Unit>
+    suspend fun cancelByCustomer(orderId: String, reason: String = ""): Result<Unit>
     // ----- Quản trị -----
     suspend fun sendQuote(orderId: String, price: Long, note: String): Result<Unit>
     /** Chờ xác nhận → Đang làm → Sẵn sàng giao → Hoàn thành */
     suspend fun advance(orderId: String): Result<Unit>
     suspend fun reject(orderId: String, reason: String): Result<Unit>
+    /** Quản trị đánh dấu đã nhận cọc / đã thu đủ tiền */
+    suspend fun setPaid(orderId: String, depositPaid: Boolean, paid: Boolean): Result<Unit>
 }
 
 interface AdvisorRepository {

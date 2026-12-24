@@ -1,5 +1,8 @@
 package vn.nguyenbao.bakery.ui.cart
 
+import vn.nguyenbao.bakery.domain.model.Shop
+import vn.nguyenbao.bakery.domain.model.SavedAddress
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -118,7 +121,11 @@ class CartViewModel(
     var delivery: DeliveryMethod
         get() = _delivery
         set(v) { _delivery = v; cart.setDelivery(v) }
-    private var _address by mutableStateOf(cart.address.value.ifBlank { auth.currentUser.value?.address.orEmpty() })
+    /** Sổ địa chỉ của khách (địa chỉ đầu là mặc định) */
+    val savedAddresses get() = auth.currentUser.value?.addresses.orEmpty()
+    private var _address by mutableStateOf(cart.address.value.ifBlank {
+        savedAddresses.firstOrNull()?.address ?: auth.currentUser.value?.address.orEmpty()
+    })
     var address: String
         get() = _address
         set(v) { _address = v; cart.setAddress(v) }
@@ -134,11 +141,30 @@ class CartViewModel(
 
     fun subtotal(lines: List<CartLine>) = lines.sumOf { it.total }
 
+    /** Lưu địa chỉ vừa gõ vào sổ địa chỉ khi đặt xong */
+    var saveNewAddress by mutableStateOf(true)
+    /** Người nhận và số điện thoại: bắt buộc khi hồ sơ chưa có số (ví dụ đang dùng chế độ khách) */
+    val needsContact get() = auth.currentUser.value?.phone.isNullOrBlank()
+    var contactName by mutableStateOf(auth.currentUser.value?.name?.takeIf { it != "Khách" }.orEmpty())
+    var contactPhone by mutableStateOf("")
+
+    fun pickAddress(a: SavedAddress) {
+        address = a.address
+        if (needsContact) { if (a.receiver.isNotBlank()) contactName = a.receiver; if (a.phone.isNotBlank()) contactPhone = a.phone }
+    }
+
     fun checkout(lines: List<CartLine>, onDone: (String) -> Unit) {
-        val user = auth.currentUser.value ?: return
+        val profile = auth.currentUser.value ?: return
+        if (profile.blocked) { error = "Tài khoản đang tạm khoá đặt hàng. Bạn gọi tiệm ${Shop.settings.phone} để được hỗ trợ."; return }
+        if (!Shop.settings.acceptingOrders) { error = Shop.settings.notice.ifBlank { "Tiệm đang tạm ngừng nhận đơn, bạn quay lại sau nhé." }; return }
+        if (lines.size > MAX_LINES) { error = "Mỗi đơn tối đa $MAX_LINES món khác nhau, bạn tách thành hai đơn giúp tiệm."; return }
+        if (needsContact && (contactName.trim().length < 2 || contactPhone.filter(Char::isDigit).length < 9)) {
+            error = "Nhập tên và số điện thoại người nhận để tiệm gọi khi giao bánh."; return
+        }
+        val user = if (needsContact) profile.copy(name = contactName.trim(), phone = contactPhone.trim()) else profile
         error = null
         if (lines.isEmpty()) { error = "Giỏ hàng đang trống."; return }
-        if (lines.any { !it.product.available }) { error = "Có món đã ngừng bán, bạn xóa khỏi giỏ giúp tiệm."; return }
+        if (lines.any { !it.product.available }) { error = "Giỏ có món đã ngừng bán. Bạn xóa món đó để tiếp tục đặt hàng."; return }
         if (delivery == DeliveryMethod.SHIP && address.trim().length < 6) { error = "Nhập địa chỉ giao bánh."; return }
         val b = bill(lines, wallet.value)
         val sub = b.sub
@@ -148,11 +174,16 @@ class CartViewModel(
         placing = true
         viewModelScope.launch {
             orders.placeOrder(user, NewOrder(
-                lines = lines.map { OrderLine(it.product.id, it.product.name, it.optionText, it.item.quantity, it.unitPrice, it.item.cakeText) },
+                lines = lines.map { OrderLine(it.product.id, it.product.name, it.optionText, it.item.quantity, it.unitPrice, it.item.cakeText,
+                    if (it.product.sized) it.item.sizeIndex else 0, it.item.addonIds) },
                 subtotal = sub, shippingFee = b.ship, discount = b.discount, promoNote = promoNote, delivery = delivery,
-                address = if (delivery == DeliveryMethod.SHIP) address.trim() else ShopConfig.SHOP_ADDRESS,
+                address = if (delivery == DeliveryMethod.SHIP) address.trim() else Shop.settings.address,
                 payment = payment, receiveAt = slots[slot], note = note.trim(), imageKey = lines.first().product.imageKey,
             )).onSuccess { id ->
+                // lần sau khỏi gõ lại: lưu số điện thoại vào hồ sơ, địa chỉ mới vào sổ địa chỉ
+                if (needsContact) auth.updateProfile(user.name, user.phone, profile.address)
+                if (delivery == DeliveryMethod.SHIP && saveNewAddress && savedAddresses.none { it.address.equals(address.trim(), true) })
+                    auth.saveAddresses(savedAddresses + SavedAddress(if (savedAddresses.isEmpty()) "Nhà" else "Khác", user.name, user.phone, address.trim()))
                 cart.clear(); voucherId = null
                 b.voucherPicked?.let { promos.markUsed(it, TimeUtil.today().year) }
                 if (firstOrder) promos.recordFirstOrder(user)
@@ -162,3 +193,6 @@ class CartViewModel(
         }
     }
 }
+
+/** Số dòng món tối đa trong một đơn (luật Firestore kiểm giá từng dòng, giới hạn số lần đọc) */
+const val MAX_LINES = 6

@@ -95,7 +95,7 @@ fun AgentOrderScreen(vm: CustomOrderViewModel, onBack: () -> Unit, onSubmitted: 
     val list = rememberLazyListState()
     val ctx = LocalContext.current
     LaunchedEffect(Unit) { vm.refreshModel(ctx.cacheDir, ctx.filesDir) }
-    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) vm.referenceImage = uri }
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri -> if (uri != null) vm.pickPhoto(uri, ctx.contentResolver) }
     LaunchedEffect(vm.agentMessages.size, vm.agentTyping) {
         list.animateScrollToItem((vm.agentMessages.size + if (vm.agentTyping) 1 else 0).coerceAtLeast(1) - 1)
     }
@@ -108,7 +108,7 @@ fun AgentOrderScreen(vm: CustomOrderViewModel, onBack: () -> Unit, onSubmitted: 
                 Text("Chat đặt bánh riêng", style = Bakery.type.h1)
                 Text("● Báo giá trong 30 phút sau khi gửi", style = Bakery.type.muted.copy(fontSize = 12.sp), color = c.ok)
             }
-            TextLink("Chọn tay", { vm.agentMode = false })
+            TextLink("Tự chọn", { vm.agentMode = false })
         }
         }
         FormCard(vm.form, vm.referenceImage != null, vm)
@@ -140,7 +140,7 @@ fun AgentOrderScreen(vm: CustomOrderViewModel, onBack: () -> Unit, onSubmitted: 
             ActionBar {
                 Column {
                     val (lo, hi) = Pricing.customEstimate(vm.form.size ?: 0, vm.form.tiers ?: 0)
-                    Text("Dự kiến · xem báo giá ở mục Đơn hàng", style = Bakery.type.muted.copy(fontSize = 11.sp), color = c.muted)
+                    Text("Giá dự kiến · báo giá ở mục Đơn hàng", style = Bakery.type.muted.copy(fontSize = 11.sp), color = c.muted)
                     Text("${lo / 1000}k–${hi / 1000}k", style = Bakery.type.price.copy(fontSize = 16.sp), color = c.accentInk)
                 }
                 PrimaryButton("Gửi yêu cầu báo giá", { vm.submit(onSubmitted) }, Modifier.weight(1f), loading = vm.submitting)
@@ -198,10 +198,10 @@ private fun FormCard(f: CustomForm, hasImage: Boolean, vm: CustomOrderViewModel)
         }
         if (open) {
             // Bánh 3D cập nhật theo phiếu (có cỡ thì mới vẽ)
-            if (f.size != null || vm.model3d != null || vm.aiImage != null)
-                PreviewSwitcher(f.color, if (vm.model3d != null) 240.dp else 150.dp, vm.aiImage, vm.model3d)
-            // Bước 2–3: đủ thông tin chính thì cho tạo ảnh, có ảnh thì khách tự chọn dựng 3D
-            if (f.size != null && f.color != null) CakeAiSteps(vm)
+            if (f.size != null || vm.model3d != null || vm.aiImage != null || vm.userPhoto != null)
+                PreviewSwitcher(f.color, if (vm.model3d != null) 240.dp else 150.dp, vm.aiImage, vm.model3d, vm.userPhoto)
+            // Bước 2–3: đủ thông tin chính (hoặc đã gửi ảnh bánh có sẵn) thì cho tạo ảnh / dựng 3D
+            if ((f.size != null && f.color != null) || vm.userPhoto != null) CakeAiSteps(vm)
             FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 items.forEach { (k, v) ->
                     Text("$k: ${v ?: "…"}", style = Bakery.type.muted.copy(fontSize = 12.sp), color = if (v != null) c.text else c.muted,
@@ -239,20 +239,27 @@ fun referencePhotoFor(colorIndex: Int?): String = when (colorIndex) {
  */
 @Composable
 fun PreviewSwitcher(colorIndex: Int?, height: Dp,
-                    aiImage: Bitmap? = null, model: List<File>? = null) {
+                    aiImage: Bitmap? = null, model: List<File>? = null, userPhoto: Bitmap? = null) {
     val c = Bakery.colors
-    // 0 = mô hình 3D, 1 = ảnh AI, 2 = ảnh tham khảo
-    var tab by remember(aiImage, model) { mutableStateOf(if (model != null) 0 else if (aiImage != null) 1 else 2) }
+    // 0 = mô hình 3D, 1 = ảnh AI, 3 = ảnh của khách, 2 = ảnh tham khảo
+    var tab by remember(aiImage, model, userPhoto) {
+        mutableStateOf(if (model != null) 0 else if (userPhoto != null) 3 else if (aiImage != null) 1 else 2)
+    }
     Column(Modifier.padding(top = 6.dp)) {
         Box(Modifier.fillMaxWidth().height(height)) {
             when {
                 tab == 0 && model != null -> Model3DViewer(model, Modifier.fillMaxSize()) // WebView không bọc clip (dễ bị trống)
                 tab == 1 && aiImage != null -> Image(aiImage.asImageBitmap(), "Ảnh bánh do AI tạo",
                     Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp)), contentScale = ContentScale.Crop)
+                tab == 3 && userPhoto != null -> Image(userPhoto.asImageBitmap(), "Ảnh bánh bạn gửi",
+                    Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp)), contentScale = ContentScale.Crop)
                 else -> CakeImage(referencePhotoFor(colorIndex),
                     Modifier.fillMaxSize().clip(RoundedCornerShape(14.dp)), contentDescription = "Ảnh bánh tham khảo")
             }
-            val tabs = buildList { if (model != null) add(0 to "Mô hình 3D"); if (aiImage != null) add(1 to "Ảnh AI"); add(2 to "Ảnh tham khảo") }
+            val tabs = buildList {
+                if (model != null) add(0 to "Mô hình 3D"); if (userPhoto != null) add(3 to "Ảnh của bạn")
+                if (aiImage != null) add(1 to "Ảnh AI"); add(2 to "Ảnh tham khảo")
+            }
             if (tabs.size > 1) Row(Modifier.align(Alignment.TopEnd).padding(6.dp).clip(BakeryShapes.pill).background(c.background.copy(alpha = .92f)).padding(2.dp)) {
                 tabs.forEach { (id, label) ->
                     val on = tab == id
@@ -280,12 +287,15 @@ fun CakeAiSteps(vm: CustomOrderViewModel) {
                 vm::generateImage, icon = Ico.Spark)
             if (vm.aiImage != null && !vm.modelBusy && vm.model3d == null) {
                 Spacer(Modifier.width(8.dp))
-                SoftButton("Dựng 3D từ ảnh này", vm::buildModel, icon = Ico.Cake)
+                SoftButton("Dựng 3D từ ảnh AI", { vm.buildModel() }, icon = Ico.Cake)
             }
         }
+        // Ảnh bánh có sẵn của khách (ảnh thật thường cho mô hình giống bánh hơn ảnh AI)
+        if (vm.userPhoto != null && !vm.modelBusy && vm.model3d == null)
+            SoftButton("Dựng 3D từ ảnh của bạn", { vm.buildModel(fromPhoto = true) }, icon = Ico.Image, modifier = Modifier.padding(top = 8.dp))
         vm.aiImageError?.let { Text(it, style = Bakery.type.muted.copy(fontSize = 11.sp), color = c.bad, maxLines = 2, modifier = Modifier.padding(top = 4.dp)) }
         if (vm.aiImage != null && vm.aiImageFree && !vm.aiImageLoading)
-            Text("Ảnh tạo nhanh bằng bản miễn phí, chỉ để hình dung. Thợ bánh làm theo phiếu, không theo ảnh.",
+            Text("Ảnh minh hoạ tạo bằng bản miễn phí, chỉ để bạn hình dung. Bánh được làm theo phiếu đặt, không theo ảnh.",
                 style = Bakery.type.muted.copy(fontSize = 11.sp), color = c.muted, modifier = Modifier.padding(top = 4.dp))
         if (vm.modelBusy) Column(Modifier.padding(top = 8.dp)) {
             Text(if (vm.modelProgress > 0) "Đang dựng mô hình 3D · ${vm.modelProgress}%" else "Đang gửi ảnh để dựng 3D…",
@@ -293,11 +303,11 @@ fun CakeAiSteps(vm: CustomOrderViewModel) {
             Box(Modifier.padding(top = 4.dp).fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)).background(c.border)) {
                 Box(Modifier.fillMaxWidth((vm.modelProgress.coerceAtLeast(4)) / 100f).height(4.dp).clip(RoundedCornerShape(2.dp)).background(c.accent))
             }
-            Text("Thường mất 1–3 phút. Bạn cứ tiếp tục, xong mô hình tự hiện.", style = Bakery.type.muted.copy(fontSize = 11.sp), color = c.muted,
+            Text("Thường mất 1–3 phút. Bạn có thể tiếp tục trò chuyện, mô hình sẽ tự hiện khi xong.", style = Bakery.type.muted.copy(fontSize = 11.sp), color = c.muted,
                 modifier = Modifier.padding(top = 2.dp))
-        } else if (vm.modelError != null && vm.aiImage != null) Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        } else if (vm.modelError != null && (vm.aiImage != null || vm.userPhoto != null)) Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text(vm.modelError!!, style = Bakery.type.muted.copy(fontSize = 11.sp), color = c.bad, modifier = Modifier.weight(1f), maxLines = 2)
-            TextLink("Thử lại", vm::buildModel)
+            TextLink("Thử lại", { vm.buildModel(fromPhoto = vm.aiImage == null) })
         }
     }
 }

@@ -161,7 +161,7 @@ private fun html(urls: List<String>, bg: String): String {
           .hint{position:fixed;bottom:2px;width:100%;text-align:center;color:#75655A;font-size:12px;pointer-events:none}
         </style></head><body>
         <model-viewer alt="Mô hình 3D chiếc bánh" camera-controls auto-rotate auto-rotate-delay="800"
-          rotation-per-second="18deg" shadow-intensity="0.8" shadow-softness="1" exposure="1.05"
+          rotation-per-second="18deg" shadow-intensity="0.8" shadow-softness="1" tone-mapping="neutral" exposure="1.12"
           environment-image="neutral" camera-orbit="30deg 70deg auto" interaction-prompt="none" touch-action="none">
         </model-viewer>
         <div class="hint">Kéo để xoay · chụm hai ngón để phóng to</div>

@@ -28,5 +28,7 @@ class BakeryApplication : Application() {
         super.onCreate()
         container = AppContainer(this)
         if (container.usesFirebase) AppCheckSetup.install()
+        // Thông báo báo giá / bánh xong / đơn mới (không cần máy chủ)
+        vn.nguyenbao.bakery.data.notify.Notifier.setup(this, container)
     }
 }

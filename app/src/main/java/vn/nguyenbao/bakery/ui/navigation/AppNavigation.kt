@@ -1,5 +1,15 @@
 package vn.nguyenbao.bakery.ui.navigation
 
+import vn.nguyenbao.bakery.ui.admin.ReviewsAdminScreen
+
+import vn.nguyenbao.bakery.ui.admin.CampaignsScreen
+
+import vn.nguyenbao.bakery.ui.admin.CustomersScreen
+
+import vn.nguyenbao.bakery.ui.admin.ShopSettingsScreen
+
+import vn.nguyenbao.bakery.ui.admin.ShopHubScreen
+
 import android.app.Activity
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -102,6 +112,11 @@ object Routes {
     const val ADMIN_ORDERS = "admin/orders?tab={tab}"
     const val ADMIN_PRODUCTS = "admin/products"
     const val ADMIN_PRODUCT_EDIT = "admin/products/edit?id={id}"
+    const val ADMIN_SHOP = "admin/shop"
+    const val ADMIN_SETTINGS = "admin/shop/settings"
+    const val ADMIN_CUSTOMERS = "admin/shop/customers"
+    const val ADMIN_CAMPAIGNS = "admin/shop/campaigns"
+    const val ADMIN_REVIEWS = "admin/shop/reviews"
 
     fun detail(id: String, size: Int = 1) = "detail/$id?size=$size"
     fun orders(highlight: String? = null) = if (highlight == null) "orders" else "orders?highlight=$highlight"
@@ -123,13 +138,19 @@ private val adminTabs = listOf(
     Tab(Routes.ADMIN_HOME, Routes.ADMIN_HOME, "Tổng quan", Ico.Grid),
     Tab(Routes.ADMIN_ORDERS, Routes.adminOrders(), "Đơn hàng", Ico.Receipt),
     Tab(Routes.ADMIN_PRODUCTS, Routes.ADMIN_PRODUCTS, "Sản phẩm", Ico.Cake),
+    Tab(Routes.ADMIN_SHOP, Routes.ADMIN_SHOP, "Cửa hàng", Ico.Store),
+    Tab(Routes.ACCOUNT, Routes.ACCOUNT, "Tài khoản", Ico.User),
+)
+/** Nhân viên: chỉ xử lý đơn */
+private val staffTabs = listOf(
+    Tab(Routes.ADMIN_ORDERS, Routes.adminOrders(), "Đơn hàng", Ico.Receipt),
     Tab(Routes.ACCOUNT, Routes.ACCOUNT, "Tài khoản", Ico.User),
 )
 /** Màn hình có thanh tab dưới. Màn tác vụ (chi tiết, đặt riêng, trợ lý) ẩn thanh tab để tập trung. */
 private val customerTabRoutes = setOf(Routes.HOME, Routes.NOTIFICATIONS, Routes.ACCOUNT, Routes.CART, Routes.ORDERS)
-private val adminTabRoutes = setOf(Routes.ADMIN_HOME, Routes.ADMIN_ORDERS, Routes.ADMIN_PRODUCTS, Routes.ACCOUNT)
+private val adminTabRoutes = setOf(Routes.ADMIN_HOME, Routes.ADMIN_ORDERS, Routes.ADMIN_PRODUCTS, Routes.ADMIN_SHOP, Routes.ACCOUNT)
 /** Màn quản trị có đầu trang màu espresso: biểu tượng thanh trạng thái phải sáng. */
-private val darkHeaderRoutes = setOf(Routes.ADMIN_HOME, Routes.ADMIN_ORDERS, Routes.ADMIN_PRODUCTS)
+private val darkHeaderRoutes = setOf(Routes.ADMIN_HOME, Routes.ADMIN_ORDERS, Routes.ADMIN_PRODUCTS, Routes.ADMIN_SHOP)
 
 @Composable
 private fun StatusBarIcons(light: Boolean) {
@@ -148,12 +169,12 @@ fun AppRoot() {
     val user by container.auth.currentUser.collectAsStateWithLifecycle()
     val restoring by container.auth.restoring.collectAsStateWithLifecycle()
     val c = Bakery.colors
-    if (user?.isAdmin != true) StatusBarIcons(light = false)
+    if (user?.isStaff != true) StatusBarIcons(light = false)
     when {
         restoring -> Box(Modifier.fillMaxSize().background(c.background), contentAlignment = Alignment.Center) { CircularProgressIndicator(color = c.primary) }
         user == null -> LoginScreen()
         // key: đổi tài khoản thì dựng lại NavHost từ đầu
-        user!!.isAdmin -> key(user!!.uid) { AdminApp() }
+        user!!.isStaff -> key(user!!.uid) { AdminApp(fullAccess = user!!.isAdmin) }
         else -> key(user!!.uid) { CustomerApp() }
     }
 }
@@ -225,7 +246,8 @@ private fun CustomerApp() {
                     onPlaced = { id -> nav.navigate(Routes.orders(id)) { popUpTo(Routes.HOME) }; show("Đã nhận đơn $id") })
             }
             composable(Routes.ORDERS, listOf(navArgument("highlight") { type = NavType.StringType; nullable = true; defaultValue = null })) { e ->
-                OrdersScreen(e.arguments?.getString("highlight"), padding, show)
+                OrdersScreen(e.arguments?.getString("highlight"), padding, show,
+                    onReordered = { nav.navigate(Routes.CART) { launchSingleTop = true } })
             }
             composable(Routes.ACCOUNT) { AccountScreen(onBack = null, onMessage = show, onPromos = { nav.navigate(Routes.PROMOS) }, contentPadding = padding) }
             composable(Routes.NOTIFICATIONS) {
@@ -242,7 +264,7 @@ private fun CustomerApp() {
 }
 
 @Composable
-private fun AdminApp() {
+private fun AdminApp(fullAccess: Boolean) {
     val nav = rememberNavController()
     val (snack, show) = rememberSnackbar()
     val entry by nav.currentBackStackEntryAsState()
@@ -252,9 +274,9 @@ private fun AdminApp() {
     Scaffold(
         containerColor = Bakery.colors.background,
         snackbarHost = { SnackbarHost(snack) { Snackbar(it, containerColor = Bakery.colors.primary, contentColor = Bakery.colors.onPrimary) } },
-        bottomBar = { if (route in adminTabRoutes) BottomBar(adminTabs, route, nav) },
+        bottomBar = { if (route in adminTabRoutes) BottomBar(if (fullAccess) adminTabs else staffTabs, route, nav) },
     ) { padding ->
-        NavHost(nav, startDestination = Routes.ADMIN_HOME, enterTransition = { fadeIn(tween(220)) + slideInHorizontally(tween(260)) { it / 8 } },
+        NavHost(nav, startDestination = if (fullAccess) Routes.ADMIN_HOME else Routes.ADMIN_ORDERS, enterTransition = { fadeIn(tween(220)) + slideInHorizontally(tween(260)) { it / 8 } },
             exitTransition = { fadeOut(tween(160)) }, popEnterTransition = { fadeIn(tween(220)) },
             popExitTransition = { fadeOut(tween(160)) + slideOutHorizontally(tween(220)) { it / 8 } }) {
             composable(Routes.ADMIN_HOME) {
@@ -268,7 +290,12 @@ private fun AdminApp() {
             composable(Routes.ADMIN_PRODUCT_EDIT, listOf(navArgument("id") { type = NavType.StringType; defaultValue = "" })) { e ->
                 ProductEditScreen(e.arguments?.getString("id").orEmpty(), onClose = { nav.popBackStack() }, onMessage = show)
             }
-            composable(Routes.ACCOUNT) { AccountScreen(onBack = { nav.popBackStack() }, onMessage = show) }
+            composable(Routes.ACCOUNT) { AccountScreen(onBack = null, onMessage = show, contentPadding = padding) }
+            composable(Routes.ADMIN_SHOP) { ShopHubScreen(padding) { nav.navigate("admin/shop/$it") } }
+            composable(Routes.ADMIN_SETTINGS) { ShopSettingsScreen(onBack = { nav.popBackStack() }, onMessage = show) }
+            composable(Routes.ADMIN_CUSTOMERS) { CustomersScreen(onBack = { nav.popBackStack() }, onMessage = show) }
+            composable(Routes.ADMIN_CAMPAIGNS) { CampaignsScreen(onBack = { nav.popBackStack() }, onMessage = show) }
+            composable(Routes.ADMIN_REVIEWS) { ReviewsAdminScreen(onBack = { nav.popBackStack() }) }
         }
     }
     }

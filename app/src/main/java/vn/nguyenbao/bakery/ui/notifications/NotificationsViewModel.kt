@@ -35,12 +35,12 @@ class NotificationsViewModel(auth: AuthRepository, orders: OrderRepository) : Vi
         val time = if (o.completedAt > 0) o.completedAt else o.createdAt
         return when (o.status) {
             OrderStatus.WAITING -> OrderNotice(o.id, "Tiệm đã nhận đơn $code",
-                if (o.isCustom) "Thợ bánh đang xem yêu cầu, báo giá trong 30 phút." else "Tiệm đang xác nhận đơn của bạn.", time, false)
+                if (o.isCustom) "Thợ bánh đang xem yêu cầu và sẽ báo giá trong 30 phút." else "Tiệm đang xác nhận đơn của bạn.", time, false)
             OrderStatus.QUOTED -> OrderNotice(o.id, "Tiệm đã báo giá $code: ${o.total.vnd()}",
                 "Bấm để xem và chốt giá, tiệm bắt đầu làm ngay sau khi bạn đồng ý.", time, true)
-            OrderStatus.IN_PROGRESS -> OrderNotice(o.id, "Đơn $code đang được làm", "Thợ bánh đã bắt tay vào làm bánh cho bạn.", time, false)
+            OrderStatus.IN_PROGRESS -> OrderNotice(o.id, "Đơn $code đang được làm", "Thợ bánh đã bắt đầu làm bánh cho bạn.", time, false)
             OrderStatus.READY -> OrderNotice(o.id, "Đơn $code đã làm xong",
-                if (o.delivery == DeliveryMethod.SHIP) "Bánh sẽ được giao tới địa chỉ của bạn." else "Bạn ghé tiệm nhận bánh nhé.", time, false)
+                if (o.delivery == DeliveryMethod.SHIP) "Bánh sẽ được giao tới địa chỉ của bạn." else "Bánh đã sẵn sàng, mời bạn ghé tiệm nhận.", time, false)
             OrderStatus.DONE -> OrderNotice(o.id, "Đơn $code đã hoàn thành", "Cảm ơn bạn đã đặt bánh ở Nguyên Bảo.", time, false)
             OrderStatus.CANCELLED -> OrderNotice(o.id, "Đơn $code đã hủy", o.note.ifBlank { "Đơn không còn hiệu lực." }, time, false)
         }

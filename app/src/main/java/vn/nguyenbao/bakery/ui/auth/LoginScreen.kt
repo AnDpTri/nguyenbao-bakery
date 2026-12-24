@@ -97,6 +97,9 @@ fun LoginScreen() {
                 if (!vm.registerMode) Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
                     TextLink("Quên mật khẩu?", vm::forgotPassword, Modifier.padding(top = 6.dp))
                 }
+                // Vào nhanh: Google, Facebook, hoặc xem tiệm trước bằng chế độ khách (đơn vẫn lưu, lưu thành tài khoản sau)
+                SocialSignIn(onGoogle = vm::google, onFacebook = vm::facebook,
+                    onGuest = if (vm.demoMode) null else vm::guest, onError = vm::showError)
 
           }
           val garland = Season.of().garlandRes()
@@ -107,7 +110,7 @@ fun LoginScreen() {
             Spacer(Modifier.height(18.dp))
             BakeryCard(background = c.accentSoft, bordered = false) {
                 Text("Chế độ demo", style = Bakery.type.title, color = c.accentInk)
-                Text("Bản dùng thử chạy dữ liệu mẫu trên máy. Chọn vai trò để xem:",
+                Text("Bản dùng thử chạy bằng dữ liệu mẫu trên máy. Chọn vai trò để bắt đầu:",
                     style = Bakery.type.muted, color = c.text, modifier = Modifier.padding(top = 2.dp, bottom = 10.dp))
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     PrimaryButton("Khách hàng", { vm.demoSignIn(Role.CUSTOMER) }, Modifier.weight(1f), icon = Ico.User, small = true)

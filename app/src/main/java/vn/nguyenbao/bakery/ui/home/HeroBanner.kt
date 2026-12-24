@@ -1,5 +1,7 @@
 package vn.nguyenbao.bakery.ui.home
 
+import androidx.compose.runtime.setValue
+
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.animateDpAsState
@@ -99,23 +101,31 @@ enum class SlideKind { SEASON, CUSTOM, FRESH }
 data class HeroSlide(
     val kind: SlideKind, val title: String, val info: String, val cta: String, val imageKey: String,
     val base: Color, val accent: Color, val season: Season?, val onClick: () -> Unit,
+    /** Các bánh có thể thay nhau xuất hiện ở trang này (mã ảnh to tên món); trống thì giữ bánh cố định. */
+    val pool: List<Pair<String, String>> = emptyList(),
 )
+
+// Bánh thay phiên trên banner, mỗi trang một nhóm hợp ý của trang đó
+private val SeasonPool = listOf("bow" to "Bánh kem nơ hồng", "bento" to "Bánh bento nơ hồng", "couple" to "Bánh kem cặp đôi")
+private val CustomPool = listOf("twenty" to "Bánh kem tuổi 20", "couple" to "Bánh kem cặp đôi", "bow" to "Bánh kem nơ hồng", "bento" to "Bánh bento nơ hồng")
+private val FreshPool = listOf("mango" to "Bánh kem xoài nho xanh", "pizza" to "Pizza mini xúc xích", "burger" to "Bánh burger vừng",
+    "floss" to "Bánh mì ruốc hành", "brioche" to "Bánh mì hoa cúc")
 
 private val Gold = Color(0xFFE6C998)
 
 fun heroSlides(season: Season, onSeason: () -> Unit, onCustom: () -> Unit, onShop: () -> Unit): List<HeroSlide> {
     val first = when (season) {
         Season.CHRISTMAS -> HeroSlide(SlideKind.SEASON, CopyPool.noel.title, "Bánh kem nơ hồng", CopyPool.noel.cta,
-            "bow", Color(0xFF5E1A1E), Gold, season, onSeason)
+            "bow", Color(0xFF5E1A1E), Gold, season, onSeason, SeasonPool)
         Season.REGULAR -> null
         else -> HeroSlide(SlideKind.SEASON, season.title, "", season.cta, season.imageKey, season.gradient.first(), season.accent, season, onSeason)
     }
     return listOfNotNull(
         first,
         HeroSlide(SlideKind.CUSTOM, CopyPool.custom.title, "Bánh kem tuổi 20", CopyPool.custom.cta,
-            "twenty", Color(0xFF2B2019), Gold, null, onCustom),
+            "twenty", Color(0xFF2B2019), Gold, null, onCustom, CustomPool),
         HeroSlide(SlideKind.FRESH, CopyPool.fresh.title, "Bánh kem xoài nho xanh", CopyPool.fresh.cta,
-            "mango", Color(0xFF4A2128), Color(0xFFF2C4C9), null, onShop),
+            "mango", Color(0xFF4A2128), Color(0xFFF2C4C9), null, onShop, FreshPool),
     )
 }
 
@@ -123,6 +133,22 @@ fun heroSlides(season: Season, onSeason: () -> Unit, onCustom: () -> Unit, onSho
 fun HeroBanner(slides: List<HeroSlide>) {
     val pager = rememberPagerState { slides.size }
     val reduced = rememberReducedMotion()
+    // Bánh đang hiện ở từng trang. Mỗi khi rời một trang (đã khuất), đổi trang đó sang bánh khác ngẫu nhiên,
+    // để vòng sau khách thấy chiếc khác; không đổi khi đang nhìn nên không bị giật.
+    val picks = remember(slides) {
+        // chọn lần lượt từng trang, tránh bánh đã có ở trang trước để không trùng nhau
+        val chosen = mutableListOf<Pair<String, String>>()
+        slides.forEach { sl -> chosen += sl.pool.filter { p -> chosen.none { it.first == p.first } }.randomOrNull() ?: sl.pool.randomOrNull() ?: (sl.imageKey to sl.info) }
+        androidx.compose.runtime.mutableStateListOf(*chosen.toTypedArray())
+    }
+    var lastPage by remember(slides) { androidx.compose.runtime.mutableIntStateOf(pager.settledPage) }
+    LaunchedEffect(pager.settledPage) {
+        val left = lastPage; lastPage = pager.settledPage
+        if (left == pager.settledPage) return@LaunchedEffect
+        val pool = slides.getOrNull(left)?.pool.orEmpty()
+        // bánh mới: khác bánh vừa hiện ở trang này và khác bánh đang ở các trang còn lại
+        pool.filter { p -> picks.none { it.first == p.first } }.randomOrNull()?.let { picks[left] = it }
+    }
     // Chỉ đặt lại hẹn giờ khi trang đã dừng hẳn, để lần trượt trang không tự huỷ chính nó.
     LaunchedEffect(pager.settledPage, reduced) {
         if (reduced || slides.size < 2) return@LaunchedEffect
@@ -139,7 +165,7 @@ fun HeroBanner(slides: List<HeroSlide>) {
                 Box(Modifier.graphicsLayer {
                     val f = abs(motion.offset()).coerceIn(0f, 1f)
                     scaleX = 1f - .05f * f; scaleY = 1f - .05f * f
-                }) { CardSlide(slides[i]) }
+                }) { CardSlide(slides[i].let { sl -> if (sl.pool.isEmpty()) sl else sl.copy(imageKey = picks[i].first, info = picks[i].second) }) }
             }
         }
         // Nhành thông Noel quàng qua góc dưới trái, tràn ra ngoài mép banner; mờ dần khi vuốt sang trang khác
