@@ -22,6 +22,8 @@ android {
         versionCode = 1
         versionName = "1.0.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        // Địa chỉ máy chủ dựng 3D (gradle.properties). Chỉ là địa chỉ, không phải khoá.
+        buildConfigField("String", "MODEL3D_URL", "\"${providers.gradleProperty("model3d.url").getOrElse("")}\"")
     }
 
     // Mã debug App Check đã đăng ký trong Firebase Console (đặt trong local.properties, không đưa lên git):

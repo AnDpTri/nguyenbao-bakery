@@ -113,7 +113,7 @@ fun AdminProductsScreen(contentPadding: PaddingValues, onMessage: (String) -> Un
     }
 }
 
-private val builtInImages = listOf("strawberry", "chocolate", "floral", "redvelvet", "matcha", "passion", "tiramisu", "cupcakes", "pastry")
+private val builtInImages = listOf("bow", "mango", "bento", "twenty", "couple", "burger", "pizza", "floss", "brioche")
 
 @Composable
 fun ProductEditScreen(productId: String, onClose: () -> Unit, onMessage: (String) -> Unit) {

@@ -97,16 +97,24 @@ fun BIcon(icon: Ico, modifier: Modifier = Modifier, size: Dp = 22.dp, tint: Colo
 
 @DrawableRes
 fun cakeDrawable(key: String): Int = when (key) {
-    "strawberry" -> R.drawable.cake_strawberry
-    "chocolate" -> R.drawable.cake_chocolate
-    "floral" -> R.drawable.cake_floral
-    "redvelvet" -> R.drawable.cake_redvelvet
-    "matcha" -> R.drawable.cake_matcha
-    "passion" -> R.drawable.cake_passion
-    "tiramisu" -> R.drawable.cake_tiramisu
-    "cupcakes" -> R.drawable.cake_cupcakes
-    "pastry" -> R.drawable.cake_pastry
-    else -> R.drawable.cake_floral
+    "bow" -> R.drawable.cake_bow
+    "mango" -> R.drawable.cake_mango
+    "bento" -> R.drawable.cake_bento
+    "twenty" -> R.drawable.cake_twenty
+    "couple" -> R.drawable.cake_couple
+    "burger" -> R.drawable.cake_burger
+    "pizza" -> R.drawable.cake_pizza
+    "floss" -> R.drawable.cake_floss
+    "brioche" -> R.drawable.cake_brioche
+    // Bánh tham khảo trong dải mẫu 3D, không có trong thực đơn
+    "fruit" -> R.drawable.cake_fruit
+    "balloon" -> R.drawable.cake_balloon
+    "grandpa" -> R.drawable.cake_grandpa
+    "baby" -> R.drawable.cake_baby
+    "money" -> R.drawable.cake_money
+    "car" -> R.drawable.cake_car
+    "funny" -> R.drawable.cake_funny
+    else -> R.drawable.cake_bow // gồm cả mã ảnh của thực đơn cũ còn trong đơn hàng
 }
 
 /** Ảnh bánh: ưu tiên ảnh trên Firebase Storage, không có thì dùng ảnh trong app. */

@@ -88,7 +88,7 @@ class DemoCatalogRepository : CatalogRepository {
         return Result.success(Unit)
     }
 
-    override suspend fun seedSampleMenuIfEmpty(): Result<Int> = Result.success(0)
+    override suspend fun seedSampleMenu(): Result<Int> = Result.success(0)
 
     /** Demo: dùng luôn ảnh trong máy, không tải lên đâu cả. */
     override suspend fun uploadProductImage(productId: String, localUri: String): Result<String> = Result.success(localUri)
@@ -128,7 +128,7 @@ class DemoOrderRepository : OrderRepository {
             it + Order(
                 id = id, userId = user.uid, customerName = user.name, customerPhone = user.phone, isCustom = true,
                 custom = request.spec.copy(referenceImageUrl = request.referenceImageUri.orEmpty()),
-                imageKey = "floral", status = OrderStatus.WAITING, delivery = request.delivery, address = request.address,
+                imageKey = "bow", status = OrderStatus.WAITING, delivery = request.delivery, address = request.address,
                 receiveAt = request.receiveAt, createdAt = TimeUtil.now(), note = request.note,
             )
         }

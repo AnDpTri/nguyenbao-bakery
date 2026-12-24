@@ -41,6 +41,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import vn.nguyenbao.bakery.data.seed.SeedData
 import vn.nguyenbao.bakery.domain.model.Order
 import vn.nguyenbao.bakery.domain.model.OrderStatus
 import vn.nguyenbao.bakery.domain.model.vnd
@@ -76,6 +77,7 @@ class AdminHomeViewModel(orders: OrderRepository, private val catalog: CatalogRe
             week = (6 downTo 0).map { back -> today.minusDays(back.toLong()).let { d -> DayRevenue(TimeUtil.shortWeekday(d), revenueOn(d), back == 0) } },
             todayDeliveries = list.filter { it.status.isActive && it.receiveAt > 0 && TimeUtil.dateOf(it.receiveAt) == today }.sortedBy { it.receiveAt },
             catalogEmpty = products.isEmpty(),
+            catalogOutdated = products.any { it.id in SeedData.legacyProducts },
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), DashboardState())
 
@@ -83,7 +85,7 @@ class AdminHomeViewModel(orders: OrderRepository, private val catalog: CatalogRe
     fun seed(onDone: (String) -> Unit) {
         seeding = true
         viewModelScope.launch {
-            catalog.seedSampleMenuIfEmpty().onSuccess { onDone("Đã nạp $it sản phẩm mẫu") }.onFailure { onDone(it.message ?: "Lỗi") }
+            catalog.seedSampleMenu().onSuccess { onDone("Đã nạp $it sản phẩm mẫu") }.onFailure { onDone(it.message ?: "Lỗi") }
             seeding = false
         }
     }

@@ -48,33 +48,33 @@ enum class Season(
     val imageKey: String,
 ) {
     CHRISTMAS(
-        "NOEL Ở NGUYÊN BẢO", "Noel này, để tiệm nướng giúp", "Red velvet kem phô mai. Đặt trước 23/12, giao trước 18:00 ngày 24.", "Đặt bánh Noel",
+        "NOEL Ở NGUYÊN BẢO", "Noel này, để tiệm nướng giúp", "Bánh kem cho bàn tiệc Noel. Đặt trước 23/12, giao trước 18:00 ngày 24.", "Đặt bánh Noel",
         listOf(Color(0xFF6E1F23), Color(0xFF8E2A2A)), Color(0xFFE6C998), ParticleKind.SNOW,
-        listOf(Color.White, Color(0xFFDCE6F0), Color(0xFFEFF4F8)), "redvelvet",
+        listOf(Color.White, Color(0xFFDCE6F0), Color(0xFFEFF4F8)), "bow",
     ),
     NEW_YEAR(
         "TIỆC CUỐI NĂM", "Bánh cho tiệc tất niên công ty", "Set 12 bánh nhỏ đủ vị cho phòng 10–15 người, giao tận công ty.", "Đặt bánh tiệc",
         listOf(Color(0xFF2B2019), Color(0xFF4A3426)), Color(0xFFE6C998), ParticleKind.SNOW,
-        listOf(Color(0xFFE6C998), Color(0xFFF3E6CF), Color.White), "chocolate",
+        listOf(Color(0xFFE6C998), Color(0xFFF3E6CF), Color.White), "bento",
     ),
     TET(
         "TẾT ĐINH MÙI", "Hộp bánh biếu Tết", "Hộp thiếc 9 bánh, in tên người nhận lên nắp. Nhận đặt đến 27 Tết.", "Đặt hộp Tết",
         listOf(Color(0xFF8A1C1C), Color(0xFFA8322A)), Color(0xFFF3D98B), ParticleKind.PETAL,
-        listOf(Color(0xFFF3C845), Color(0xFFF7D96B), Color(0xFFEDB82E)), "floral",
+        listOf(Color(0xFFF3C845), Color(0xFFF7D96B), Color(0xFFEDB82E)), "mango",
     ),
     VALENTINE(
-        "VALENTINE 14/2", "Bánh trái tim cho hai người", "Cỡ 14cm, red velvet hoặc dâu tây, kèm thiệp viết tay của tiệm.", "Đặt bánh Valentine",
+        "VALENTINE 14/2", "Bánh trái tim cho hai người", "Bánh kem vẽ theo ý bạn, kèm thiệp viết tay của tiệm.", "Đặt bánh Valentine",
         listOf(Color(0xFF8C2443), Color(0xFFB33A5A)), Color(0xFFF6C8CF), ParticleKind.HEART,
-        listOf(Color(0xFFF6C8CF), Color(0xFFFFE3E8), Color(0xFFE891A6)), "redvelvet",
+        listOf(Color(0xFFF6C8CF), Color(0xFFFFE3E8), Color(0xFFE891A6)), "couple",
     ),
     MID_AUTUMN(
         "TRUNG THU", "Cỗ Trung thu cho bé", "Bánh hình thỏ, cupcake đèn lồng, giao trước 17:00 ngày rằm.", "Đặt bánh Trung thu",
         listOf(Color(0xFF3B2A20), Color(0xFF5C3B22)), Color(0xFFF3D98B), ParticleKind.LEAF,
-        listOf(Color(0xFFE0A84B), Color(0xFFC9772F), Color(0xFFF3D98B)), "passion",
+        listOf(Color(0xFFE0A84B), Color(0xFFC9772F), Color(0xFFF3D98B)), "mango",
     ),
     REGULAR(
         "ĐẶT RIÊNG", "Nhắn kiểu bánh bạn cần", "Thợ đọc yêu cầu, báo giá trong 30 phút. Cần đặt trước 2 ngày.", "Bắt đầu đặt",
-        listOf(Color(0xFF2B2019), Color(0xFF3B2A20)), Color(0xFFE6C998), ParticleKind.NONE, emptyList(), "floral",
+        listOf(Color(0xFF2B2019), Color(0xFF3B2A20)), Color(0xFFE6C998), ParticleKind.NONE, emptyList(), "twenty",
     );
 
     companion object {

@@ -73,6 +73,11 @@ import vn.nguyenbao.bakery.ui.components.popOnChange
 import vn.nguyenbao.bakery.ui.custom.CustomOrderScreen
 import vn.nguyenbao.bakery.ui.detail.ProductDetailScreen
 import vn.nguyenbao.bakery.ui.home.HomeScreen
+import vn.nguyenbao.bakery.ui.notifications.NotificationsScreen
+import vn.nguyenbao.bakery.domain.model.OrderStatus
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import vn.nguyenbao.bakery.ui.orders.OrdersScreen
 import vn.nguyenbao.bakery.ui.promo.AdventScreen
 import vn.nguyenbao.bakery.ui.promo.PromoScreen
@@ -90,6 +95,7 @@ object Routes {
     const val ORDERS = "orders?highlight={highlight}"
     const val DETAIL = "detail/{id}?size={size}"
     const val ACCOUNT = "account"
+    const val NOTIFICATIONS = "notifications"
     const val PROMOS = "promos"
     const val ADVENT = "advent"
     const val ADMIN_HOME = "admin"
@@ -109,8 +115,9 @@ private val customerTabs = listOf(
     Tab(Routes.HOME, Routes.HOME, "Trang chủ", Ico.Home),
     Tab(Routes.CUSTOM, Routes.CUSTOM, "Đặt riêng", Ico.Cake),
     Tab(Routes.CHAT, Routes.CHAT, "Trợ lý AI", Ico.Spark),
-    Tab(Routes.CART, Routes.CART, "Giỏ hàng", Ico.Cart),
-    Tab(Routes.ORDERS, Routes.orders(), "Đơn hàng", Ico.Receipt),
+    // Giỏ hàng và Đơn hàng nằm trên đầu trang chủ; Thông báo và Tài khoản ở thanh dưới
+    Tab(Routes.NOTIFICATIONS, Routes.NOTIFICATIONS, "Thông báo", Ico.Bell),
+    Tab(Routes.ACCOUNT, Routes.ACCOUNT, "Tài khoản", Ico.User),
 )
 private val adminTabs = listOf(
     Tab(Routes.ADMIN_HOME, Routes.ADMIN_HOME, "Tổng quan", Ico.Grid),
@@ -119,7 +126,7 @@ private val adminTabs = listOf(
     Tab(Routes.ACCOUNT, Routes.ACCOUNT, "Tài khoản", Ico.User),
 )
 /** Màn hình có thanh tab dưới. Màn tác vụ (chi tiết, đặt riêng, trợ lý) ẩn thanh tab để tập trung. */
-private val customerTabRoutes = setOf(Routes.HOME, Routes.CART, Routes.ORDERS)
+private val customerTabRoutes = setOf(Routes.HOME, Routes.NOTIFICATIONS, Routes.ACCOUNT, Routes.CART, Routes.ORDERS)
 private val adminTabRoutes = setOf(Routes.ADMIN_HOME, Routes.ADMIN_ORDERS, Routes.ADMIN_PRODUCTS, Routes.ACCOUNT)
 /** Màn quản trị có đầu trang màu espresso: biểu tượng thanh trạng thái phải sáng. */
 private val darkHeaderRoutes = setOf(Routes.ADMIN_HOME, Routes.ADMIN_ORDERS, Routes.ADMIN_PRODUCTS)
@@ -165,7 +172,13 @@ private fun CustomerApp() {
     val scope = rememberCoroutineScope()
     val entry by nav.currentBackStackEntryAsState()
     val route = entry?.destination?.route
-    val cartCount = appContainer().cart.items.collectAsStateWithLifecycle().value.sumOf { it.quantity }
+    // Số báo giá tiệm gửi mà khách chưa chốt: chấm đỏ trên tab Thông báo
+    val container = appContainer()
+    val pendingQuotes = remember(container) {
+        container.auth.currentUser.flatMapLatest { u ->
+            if (u == null) flowOf(emptyList()) else container.orders.ordersOf(u.uid)
+        }.map { list -> list.count { it.status == OrderStatus.QUOTED } }
+    }.collectAsStateWithLifecycle(0).value
 
     SeasonalOverlay {
     Scaffold(
@@ -176,14 +189,14 @@ private fun CustomerApp() {
                 Snackbar(it, containerColor = Bakery.colors.primary, contentColor = Bakery.colors.onPrimary, actionColor = Bakery.colors.heroGold)
             }
         },
-        bottomBar = { if (route in customerTabRoutes) BottomBar(customerTabs, route, nav, badge = mapOf(Routes.CART to cartCount)) },
+        bottomBar = { if (route in customerTabRoutes) BottomBar(customerTabs, route, nav, badge = mapOf(Routes.NOTIFICATIONS to pendingQuotes)) },
     ) { padding ->
         NavHost(nav, startDestination = Routes.HOME, enterTransition = { fadeIn(tween(220)) + slideInHorizontally(tween(260)) { it / 8 } },
             exitTransition = { fadeOut(tween(160)) }, popEnterTransition = { fadeIn(tween(220)) },
             popExitTransition = { fadeOut(tween(160)) + slideOutHorizontally(tween(220)) { it / 8 } }) {
             composable(Routes.HOME) {
                 HomeScreen(onOpenProduct = { nav.navigate(Routes.detail(it)) }, onCustomOrder = { nav.navigate(Routes.CUSTOM) },
-                    onAdvisor = { nav.navigate(Routes.CHAT) }, onAccount = { nav.navigate(Routes.ACCOUNT) },
+                    onAdvisor = { nav.navigate(Routes.CHAT) }, onOpenCart = { nav.navigate(Routes.CART) { launchSingleTop = true } },
                     onOpenOrders = { nav.navigate(Routes.orders()) { launchSingleTop = true } },
                     onPromos = { nav.navigate(Routes.PROMOS) }, contentPadding = padding)
             }
@@ -214,7 +227,10 @@ private fun CustomerApp() {
             composable(Routes.ORDERS, listOf(navArgument("highlight") { type = NavType.StringType; nullable = true; defaultValue = null })) { e ->
                 OrdersScreen(e.arguments?.getString("highlight"), padding, show)
             }
-            composable(Routes.ACCOUNT) { AccountScreen(onBack = { nav.popBackStack() }, onMessage = show, onPromos = { nav.navigate(Routes.PROMOS) }) }
+            composable(Routes.ACCOUNT) { AccountScreen(onBack = null, onMessage = show, onPromos = { nav.navigate(Routes.PROMOS) }, contentPadding = padding) }
+            composable(Routes.NOTIFICATIONS) {
+                NotificationsScreen(contentPadding = padding, onOpenOrder = { id -> nav.navigate(Routes.orders(id)) { launchSingleTop = true } })
+            }
             composable(Routes.PROMOS) { PromoScreen(onBack = { nav.popBackStack() }, onAdvent = { nav.navigate(Routes.ADVENT) }) }
             composable(Routes.ADVENT) {
                 AdventScreen(onBack = { nav.popBackStack() },

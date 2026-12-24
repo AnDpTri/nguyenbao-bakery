@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -42,12 +43,14 @@ import vn.nguyenbao.bakery.ui.components.TopNav
 import vn.nguyenbao.bakery.ui.theme.Bakery
 
 @Composable
-fun AccountScreen(onBack: () -> Unit, onMessage: (String) -> Unit, onPromos: () -> Unit = {}) {
+fun AccountScreen(onBack: (() -> Unit)?, onMessage: (String) -> Unit, onPromos: () -> Unit = {}, contentPadding: PaddingValues? = null) {
     val vm = appViewModel { AccountViewModel(it.auth, it.cart, it.usesFirebase) }
     val c = Bakery.colors
     Column(Modifier.fillMaxSize().background(c.background).imePadding()) {
-        TopNav("Tài khoản", onBack, Modifier.statusBarsPadding())
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).navigationBarsPadding(),
+        // Mở như một tab ở thanh dưới: lấy khoảng chừa từ Scaffold; mở riêng (quản trị cũ): tự chừa thanh hệ thống
+        TopNav("Tài khoản", onBack, if (contentPadding != null) Modifier.padding(top = contentPadding.calculateTopPadding()) else Modifier.statusBarsPadding())
+        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)
+            .then(if (contentPadding != null) Modifier.padding(bottom = contentPadding.calculateBottomPadding() + 16.dp) else Modifier.navigationBarsPadding()),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Logo(56.dp)

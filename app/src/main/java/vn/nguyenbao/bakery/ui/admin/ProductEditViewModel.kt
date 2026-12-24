@@ -81,7 +81,7 @@ class ProductEditViewModel(private val productId: String, private val catalog: C
     val messages = UiMessages()
 
     val data = combine(catalog.products, catalog.categories) { ps, cats ->
-        val p = if (isNew) Product(id = "", name = "", categoryId = cats.firstOrNull()?.id.orEmpty(), price = 0, sized = true, imageKey = "floral")
+        val p = if (isNew) Product(id = "", name = "", categoryId = cats.firstOrNull()?.id.orEmpty(), price = 0, sized = true, imageKey = "bow")
                 else ps.firstOrNull { it.id == productId }
         p to cats
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)

@@ -45,6 +45,9 @@ object ProductModels {
     /** Thư mục mô hình trên Firebase Hosting (firebase/hosting/public/models). */
     const val HOSTING = "https://nguyenbao-bakery.web.app/models/"
 
+    /** Tăng số này mỗi khi đăng lại bản gốc, để máy đã xem không giữ file cũ trong bộ nhớ đệm. */
+    private const val HI_VERSION = 2
+
     private var cache: Set<String>? = null
 
     private fun bundled(ctx: Context): Set<String> =
@@ -55,14 +58,16 @@ object ProductModels {
         val files = bundled(ctx)
         val local = listOf("lo", "md").map { "${productId}_$it.glb" }.filter { it in files }
         if (local.isEmpty()) return null
-        return local.map { assetModelUrl(it) } + (HOSTING + "${productId}_hi.glb")
+        return local.map { assetModelUrl(it) } + (HOSTING + "${productId}_hi.glb?v=$HI_VERSION")
     }
 }
 
 /** Bánh đã có mô hình 3D, theo thứ tự hiện trong dải mẫu (mã sản phẩm = tên ảnh = tên file mô hình). */
 private val SHOWCASE = listOf(
-    "strawberry" to "Bánh kem dâu tây", "floral" to "Bánh hoa kem bơ", "chocolate" to "Socola việt quất",
-    "redvelvet" to "Red velvet", "matcha" to "Bánh kem trà xanh", "cupcakes" to "Cupcake 4 vị",
+    "bento" to "Bánh bento nơ hồng", "bow" to "Bánh kem nơ hồng", "twenty" to "Bánh kem tuổi 20",
+    "mango" to "Bánh kem xoài nho xanh", "fruit" to "Bánh kem dâu xoài", "balloon" to "Bánh bóng bay HBD",
+    "grandpa" to "Bánh kem tặng ông", "baby" to "Bánh kem bé trai",
+    "couple" to "Bánh kem cặp đôi", "money" to "Bánh kem phát tài", "car" to "Bánh kem xế hộp", "funny" to "Bánh kem hội bạn",
 )
 
 /**
@@ -76,7 +81,7 @@ fun ShopModelsStrip(modifier: Modifier = Modifier) {
     var open by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf<Triple<String, String, List<String>>?>(null) }
     val c = Bakery.colors
     Column(modifier) {
-        Text("Mẫu bánh tiệm từng làm · bấm để xoay 3D",
+        Text("Mẫu bánh tham khảo · bấm để xoay 3D",
             style = Bakery.type.label, color = c.text,
             modifier = Modifier.padding(bottom = 8.dp))
         LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -120,7 +125,7 @@ fun Model3DDialog(title: String, levels: List<String>, onClose: () -> Unit) {
                 IconCircleButton(Ico.Back, "Đóng", onClose)
                 Text(title, style = Bakery.type.h2,
                     modifier = Modifier.padding(top = 10.dp))
-                Text("Mô hình dựng từ ảnh bánh thật của tiệm",
+                Text("Mô hình dựng từ ảnh bánh thật",
                     style = Bakery.type.muted, color = c.muted)
             }
         }

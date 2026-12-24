@@ -39,12 +39,12 @@ App Android một module (`app`), viết bằng Kotlin + Jetpack Compose, kiến
 ## 3. Luồng chính
 
 - **Đặt bánh có sẵn:** Home → Detail → Cart → `OrderRepository.placeOrder` (Firestore transaction tăng `counters/orders`) → Orders.
-- **Đặt bánh riêng:** Chat với trợ lý (`AdvisorRepository.customOrderAgent`, Gemini JSON) điền `CustomForm` → tạo ảnh (`generateCakeImage`) → khách bấm "Dựng 3D" (`Model3DRepository` → Cloud Function → Tripo → GLB 3 mức chi tiết) → gửi yêu cầu → quản trị báo giá.
+- **Đặt bánh riêng:** Chat với trợ lý (`AdvisorRepository.customOrderAgent`, Gemini JSON) điền `CustomForm` → tạo ảnh (`generateCakeImage`) → khách bấm "Dựng 3D" (`Model3DRepository` → Cloudflare Worker → Tripo → GLB 3 mức chi tiết) → gửi yêu cầu → quản trị báo giá.
 - **Trình xem 3D:** `ui.custom.Model3DViewer` (WebView + model-viewer đóng gói trong `assets/viewer`), tự chọn mức chi tiết theo FPS; mô hình mẫu trong `assets/models` + bản gốc trên Firebase Hosting; mô hình khách dựng lưu ở `cacheDir/models` (Android tự dọn).
 
 ## 4. Bảo mật
 
-- Khoá AI (Gemini, Tripo) không nằm trong APK: Gemini đi qua Firebase AI Logic + App Check; Tripo chỉ gọi từ Cloud Functions (Secret Manager).
+- Khoá AI (Gemini, Tripo) không nằm trong APK: Gemini đi qua Firebase AI Logic + App Check; Tripo chỉ gọi từ máy chủ `cloudflare/` (khoá nằm trong Worker secret; Worker kiểm tra mã đăng nhập Firebase và giới hạn số lần dựng mỗi ngày). `firebase/functions` là phương án thay thế khi dùng gói Blaze.
 - Firestore/Storage Rules (`firebase/*.rules`): khách chỉ đọc/ghi dữ liệu của mình; quản trị theo `users/{uid}.role == ADMIN`.
 - Bản debug dùng mã App Check debug đặt trong `local.properties` (không đưa lên git); bản release dùng Play Integrity.
 

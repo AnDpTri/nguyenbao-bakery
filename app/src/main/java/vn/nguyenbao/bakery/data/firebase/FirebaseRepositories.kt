@@ -150,14 +150,22 @@ class FirestoreCatalogRepository(
         ref.downloadUrl.await().toString()
     }
 
-    /** Nạp thực đơn mẫu khi Firestore còn trống (chỉ quản trị có quyền ghi). */
-    override suspend fun seedSampleMenuIfEmpty(): Result<Int> = attempt {
-        if (!db.collection(Col.PRODUCTS).limit(1).get().await().isEmpty) return@attempt 0
+    /**
+     * Nạp thực đơn mẫu khi Firestore còn trống, hoặc thay thực đơn mẫu cũ bằng bản mới (chỉ quản trị có quyền ghi).
+     * Chỉ gỡ đúng các món mẫu cũ; món quản trị tự thêm và bộ đếm mã đơn giữ nguyên.
+     */
+    override suspend fun seedSampleMenu(): Result<Int> = attempt {
+        val ids = db.collection(Col.PRODUCTS).get().await().documents.map { it.id }.toSet()
+        val legacy = ids intersect SeedData.legacyProducts
+        if (ids.isNotEmpty() && legacy.isEmpty()) return@attempt 0
         val batch = db.batch()
+        legacy.forEach { batch.delete(db.collection(Col.PRODUCTS).document(it)) }
+        SeedData.legacyCategories.forEach { batch.delete(db.collection(Col.CATEGORIES).document(it)) }
         SeedData.categories.forEach { batch.set(db.collection(Col.CATEGORIES).document(it.id), it.toMap()) }
         SeedData.products.forEach { batch.set(db.collection(Col.PRODUCTS).document(it.id), it.toMap()) }
-        batch.set(db.collection(Col.COUNTERS).document("orders"),
-            mapOf("nextOrder" to SeedData.NEXT_ORDER_NUMBER, "nextCustom" to SeedData.NEXT_CUSTOM_NUMBER), SetOptions.merge())
+        val counters = db.collection(Col.COUNTERS).document("orders")
+        if (!counters.get().await().exists())
+            batch.set(counters, mapOf("nextOrder" to SeedData.NEXT_ORDER_NUMBER, "nextCustom" to SeedData.NEXT_CUSTOM_NUMBER))
         batch.commit().await()
         SeedData.products.size
     }
@@ -215,7 +223,7 @@ class FirestoreOrderRepository(
         }.orEmpty()
         create("YC0", "nextCustom") { id ->
             Order(id = id, userId = user.uid, customerName = user.name, customerPhone = user.phone, isCustom = true,
-                custom = request.spec.copy(referenceImageUrl = imageUrl), imageKey = "floral",
+                custom = request.spec.copy(referenceImageUrl = imageUrl), imageKey = "bow",
                 status = OrderStatus.WAITING, delivery = request.delivery, address = request.address,
                 receiveAt = request.receiveAt, createdAt = TimeUtil.now(), note = request.note)
         }

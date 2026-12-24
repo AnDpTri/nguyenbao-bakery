@@ -228,9 +228,9 @@ private fun TypingDots() {
     }
 }
 
-/** Ảnh bánh thật của tiệm gần với màu khách chọn, để đối chiếu cạnh bản 3D. */
+/** Ảnh bánh thật gần với màu khách chọn, để đối chiếu cạnh bản 3D. */
 fun referencePhotoFor(colorIndex: Int?): String = when (colorIndex) {
-    0 -> "floral"; 1 -> "strawberry"; 2 -> "matcha"; 3 -> "cupcakes"; 4 -> "chocolate"; 5 -> "passion"; else -> "floral"
+    0 -> "bento"; 1 -> "twenty"; 5 -> "mango"; else -> "bow"
 }
 
 /**
@@ -262,7 +262,7 @@ fun PreviewSwitcher(colorIndex: Int?, height: Dp,
                 }
             }
         }
-        if (tab == 2) Text("Mẫu tiệm từng làm, gần giống kiểu bạn chọn", style = Bakery.type.muted.copy(fontSize = 11.sp), color = c.muted, modifier = Modifier.padding(top = 4.dp))
+        if (tab == 2) Text("Ảnh bánh thật để tham khảo kiểu dáng", style = Bakery.type.muted.copy(fontSize = 11.sp), color = c.muted, modifier = Modifier.padding(top = 4.dp))
     }
 }
 

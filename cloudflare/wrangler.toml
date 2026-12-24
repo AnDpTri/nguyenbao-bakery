@@ -1,0 +1,22 @@
+# Máy chủ dựng 3D của tiệm (Cloudflare Workers, gói miễn phí).
+# Khoá Tripo không nằm trong file này: đặt bằng `npx wrangler secret put TRIPO_API_KEY`.
+name = "nguyenbao-model3d"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+FIREBASE_PROJECT_ID = "nguyenbao-bakery"
+TRIPO_MODEL = "v3.1-20260211"   # khoảng 0,30 USD mỗi mô hình
+TRIPO_TEXTURE = "standard"
+FACE_LIMIT = ""                 # để trống: giữ đủ chi tiết; ví dụ "500000" nếu cần nhẹ hơn
+USER_DAILY_LIMIT = "3"          # số lần dựng mỗi khách mỗi ngày
+TEST_TASK_ID = ""               # điền mã một việc Tripo đã xong để thử app mà không dựng mới (0 đồng)
+TOTAL_DAILY_LIMIT = "5"         # tổng mọi khách mỗi ngày: chặn trên cho tiền Tripo (5 lần ~ 1,5 USD)
+
+[[durable_objects.bindings]]
+name = "QUOTA"
+class_name = "Quota"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Quota"]

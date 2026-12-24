@@ -17,3 +17,5 @@ firebase/hosting/public/models/
 # File build/phát hành
 *.apk
 *.aab
+# Mô hình 3D bản gốc đang chờ sửa: giữ trên máy, không đưa vào git
+firebase/hosting/_cho_sua/

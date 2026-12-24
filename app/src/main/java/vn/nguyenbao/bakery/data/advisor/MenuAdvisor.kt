@@ -45,14 +45,15 @@ class MenuAdvisor : AdvisorRepository {
         val people = Regex("""(\d+)\s*(nguoi|ng\b)""").find(t)?.groupValues?.get(1)?.toIntOrNull()
         val sizeIndex = when { people == null -> 0; people <= 8 -> 0; people <= 10 -> 1; else -> 2 }
         val keywords = listOf(
-            "dau" to "strawberry", "socola" to "chocolate", "chocolate" to "chocolate", "so co la" to "chocolate",
-            "matcha" to "matcha", "tra xanh" to "matcha", "chanh day" to "passion", "chanh" to "passion",
-            "tiramisu" to "tiramisu", "cupcake" to "cupcakes", "hoa" to "floral", "red velvet" to "redvelvet",
-            "croissant" to "pastry", "cookie" to "pastry",
+            "no hong" to "bow", "xoai" to "mango", "nho" to "mango", "bento" to "bento", "tuoi 20" to "twenty", "nguoi que" to "twenty",
+            "cap doi" to "couple", "nguoi yeu" to "couple", "burger" to "burger", "pizza" to "pizza", "xuc xich" to "pizza",
+            "ruoc" to "floss", "cha bong" to "floss", "hoa cuc" to "brioche", "hanh nhan" to "brioche",
+            // Vị khách hay hỏi mà tủ bánh chưa có: không gợi ý bừa, mời đặt riêng
+            "socola" to "-", "chocolate" to "-", "so co la" to "-", "tra xanh" to "-", "matcha" to "-", "tiramisu" to "-", "dau tay" to "-",
         )
         val hits = keywords.filter { (k, _) -> k in t }.map { it.second }.toSet()
         val catHits = buildSet {
-            if ("mousse" in t) add("mousse"); if ("banh kem" in t || "sinh nhat" in t) add("kem")
+            if ("banh man" in t || "an sang" in t) add("man"); if ("banh kem" in t || "sinh nhat" in t) add("kem")
         }
 
         if (budget == null && hits.isEmpty() && catHits.isEmpty() && people == null) return msg(

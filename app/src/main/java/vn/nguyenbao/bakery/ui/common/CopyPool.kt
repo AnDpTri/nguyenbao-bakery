@@ -13,9 +13,9 @@ object CopyPool {
         Line("Sẵn sàng cho\ntối Giáng sinh", "Giao trước tối 24/12", "Đặt bánh Noel"),
         Line("An tâm chuẩn bị\ndịp cuối năm", "Nhận đặt đến hết 23/12", "Đặt trước"),
         Line("Quà chu đáo\ngửi người thân", "Giao trước tối 24/12", "Xem mẫu Noel"),
-        Line("Cùng gia đình\nđón mùa lễ", "Bánh kem dâu tây Noel", "Xem bánh Noel"),
+        Line("Cùng gia đình\nđón mùa lễ", "Bánh kem nơ hồng", "Xem bánh Noel"),
         Line("Thảnh thơi đón\ntối Giáng sinh", "Giao trước tối 24/12", "Đặt bánh Noel"),
-        Line("Điểm nhấn cho\nbàn tiệc Noel", "Bánh dâu tây phủ kem trắng", "Xem chi tiết"),
+        Line("Điểm nhấn cho\nbàn tiệc Noel", "Bánh kem trắng điểm nơ hồng", "Xem chi tiết"),
     )
     val customBanner = listOf(
         Line("Làm đúng theo\ný tưởng của bạn", "Xem trước mô hình 3D", "Gửi ý tưởng"),
@@ -27,7 +27,7 @@ object CopyPool {
         Line("Chọn và nhận\nngay trong ngày", "Giao trong 2 giờ quanh TP", "Đặt bánh sẵn"),
         Line("Sẵn sàng đãi\nkhách đến chơi", "Bánh có sẵn tại quầy", "Chọn bánh ngay"),
         Line("Chọn nhanh gọn\ngiao tận nơi", "Giao quanh TP Thái Nguyên", "Xem tủ bánh"),
-        Line("Nổi bật hơn\ntrên bàn tiệc", "Bánh kem red velvet có sẵn", "Xem mẫu sẵn"),
+        Line("Nổi bật hơn\ntrên bàn tiệc", "Bánh kem xoài nho xanh", "Xem mẫu sẵn"),
     )
     val listTitle = listOf(
         "Bánh có sẵn hôm nay",

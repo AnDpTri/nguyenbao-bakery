@@ -3,6 +3,7 @@ package vn.nguyenbao.bakery.di
 import android.app.Application
 import android.content.Context
 import com.google.firebase.FirebaseApp
+import vn.nguyenbao.bakery.BuildConfig
 import vn.nguyenbao.bakery.data.advisor.MenuAdvisor
 import vn.nguyenbao.bakery.data.demo.DemoAuthRepository
 import vn.nguyenbao.bakery.data.demo.DemoCatalogRepository
@@ -17,6 +18,7 @@ import vn.nguyenbao.bakery.data.firebase.FirestorePromoRepository
 import vn.nguyenbao.bakery.data.firebase.GeminiAdvisor
 import vn.nguyenbao.bakery.data.local.CartRepository
 import vn.nguyenbao.bakery.data.local.FavoritesRepository
+import vn.nguyenbao.bakery.data.remote.WorkerModel3DService
 import vn.nguyenbao.bakery.domain.repository.AdvisorRepository
 import vn.nguyenbao.bakery.domain.repository.AuthRepository
 import vn.nguyenbao.bakery.domain.repository.CatalogRepository
@@ -35,8 +37,12 @@ class AppContainer(context: Context) {
     val catalog: CatalogRepository = if (usesFirebase) FirestoreCatalogRepository() else DemoCatalogRepository()
     val orders: OrderRepository = if (usesFirebase) FirestoreOrderRepository() else DemoOrderRepository()
     val advisor: AdvisorRepository = if (usesFirebase) GeminiAdvisor() else MenuAdvisor()
-    val model3d: Model3DRepository =
-        if (usesFirebase) FirebaseModel3DService() else UnavailableModel3D()
+    /** Dựng 3D: Cloudflare Worker nếu đã đặt model3d.url, không thì Cloud Functions (cần gói Blaze). */
+    val model3d: Model3DRepository = when {
+        !usesFirebase -> UnavailableModel3D()
+        BuildConfig.MODEL3D_URL.isNotBlank() -> WorkerModel3DService(BuildConfig.MODEL3D_URL)
+        else -> FirebaseModel3DService()
+    }
     val promos: PromoRepository =
         if (usesFirebase) FirestorePromoRepository(auth) else DemoPromoRepository()
     val cart = CartRepository()

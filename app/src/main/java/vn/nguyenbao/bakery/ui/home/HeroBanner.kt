@@ -105,17 +105,17 @@ private val Gold = Color(0xFFE6C998)
 
 fun heroSlides(season: Season, onSeason: () -> Unit, onCustom: () -> Unit, onShop: () -> Unit): List<HeroSlide> {
     val first = when (season) {
-        Season.CHRISTMAS -> HeroSlide(SlideKind.SEASON, CopyPool.noel.title, "Bánh kem dâu tây", CopyPool.noel.cta,
-            "strawberry", Color(0xFF5E1A1E), Gold, season, onSeason)
+        Season.CHRISTMAS -> HeroSlide(SlideKind.SEASON, CopyPool.noel.title, "Bánh kem nơ hồng", CopyPool.noel.cta,
+            "bow", Color(0xFF5E1A1E), Gold, season, onSeason)
         Season.REGULAR -> null
         else -> HeroSlide(SlideKind.SEASON, season.title, "", season.cta, season.imageKey, season.gradient.first(), season.accent, season, onSeason)
     }
     return listOfNotNull(
         first,
-        HeroSlide(SlideKind.CUSTOM, CopyPool.custom.title, "Bánh hoa kem bơ", CopyPool.custom.cta,
-            "floral", Color(0xFF2B2019), Gold, null, onCustom),
-        HeroSlide(SlideKind.FRESH, CopyPool.fresh.title, "Red velvet", CopyPool.fresh.cta,
-            "redvelvet", Color(0xFF4A2128), Color(0xFFF2C4C9), null, onShop),
+        HeroSlide(SlideKind.CUSTOM, CopyPool.custom.title, "Bánh kem tuổi 20", CopyPool.custom.cta,
+            "twenty", Color(0xFF2B2019), Gold, null, onCustom),
+        HeroSlide(SlideKind.FRESH, CopyPool.fresh.title, "Bánh kem xoài nho xanh", CopyPool.fresh.cta,
+            "mango", Color(0xFF4A2128), Color(0xFFF2C4C9), null, onShop),
     )
 }
 

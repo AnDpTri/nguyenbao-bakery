@@ -41,8 +41,8 @@ interface CatalogRepository {
     suspend fun saveProduct(product: Product): Result<Unit>
     suspend fun setAvailable(productId: String, available: Boolean): Result<Unit>
     suspend fun deleteProduct(productId: String): Result<Unit>
-    /** Nạp thực đơn mẫu khi kho còn trống. Trả về số sản phẩm đã nạp (0 nếu đã có dữ liệu). */
-    suspend fun seedSampleMenuIfEmpty(): Result<Int>
+    /** Nạp thực đơn mẫu khi kho còn trống, hoặc thay thực đơn mẫu cũ. Trả về số món đã nạp (0 nếu không cần). */
+    suspend fun seedSampleMenu(): Result<Int>
     /** Tải ảnh sản phẩm từ máy lên kho ảnh, trả về đường dẫn để lưu vào imageUrl. */
     suspend fun uploadProductImage(productId: String, localUri: String): Result<String>
 }
@@ -114,7 +114,7 @@ data class Model3DJob(val status: String, val progress: Int = 0, val path: Strin
     val failed get() = status == "failed"
 }
 
-/** Dựng mô hình 3D từ ảnh bánh qua máy chủ của tiệm (Cloud Functions gọi Tripo, khoá API không nằm trong app). */
+/** Dựng mô hình 3D từ ảnh bánh qua máy chủ của tiệm (máy chủ gọi Tripo, khoá API không nằm trong app). */
 interface Model3DRepository {
     val available: Boolean
     suspend fun start(image: Bitmap): Result<String>

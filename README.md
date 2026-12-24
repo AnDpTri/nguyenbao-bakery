@@ -64,6 +64,7 @@ app/src/main/java/vn/nguyenbao/bakery/
 └── util/                    Giờ Việt Nam, khung giờ nhận bánh
 app/src/main/assets/         Trình xem 3D (model-viewer) và mô hình bánh mẫu
 app/src/test/                Kiểm thử đơn vị (25 bài)
+cloudflare/                  Máy chủ dựng 3D (Worker giữ khoá Tripo), xem cloudflare/README.md
 firebase/                    Rules, chỉ mục, Cloud Functions (functions/), Hosting (hosting/)
 docs/                        Tài liệu kỹ thuật của mã nguồn
 ```

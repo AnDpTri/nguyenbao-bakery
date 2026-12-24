@@ -9,18 +9,18 @@ import vn.nguyenbao.bakery.data.seed.SeedData
 
 /** Kiểm thử quy tắc giá: cỡ bánh, phụ kiện, phí giao, tiền cọc, ước tính đặt riêng. */
 class PricingTest {
-    private val strawberry = SeedData.products.first { it.id == "strawberry" } // 250.000đ, chọn cỡ
-    private val tiramisu = SeedData.products.first { it.id == "tiramisu" }     // 65.000đ/miếng
+    private val cake = SeedData.products.first { it.id == "couple" }   // 250.000đ, chọn cỡ
+    private val pizza = SeedData.products.first { it.id == "pizza" }   // 25.000đ/cái
 
     @Test fun sizeAndAddonsAreAdded() {
-        assertEquals(250_000, Pricing.unitPrice(strawberry, 0, emptyList()))
-        assertEquals(370_000, Pricing.unitPrice(strawberry, 2, emptyList()))            // 20cm +120k
-        assertEquals(395_000, Pricing.unitPrice(strawberry, 2, listOf("candle", "card"))) // +10k +15k
-        assertEquals(395_000, Pricing.unitPrice(strawberry, 2, listOf("candle", "card", "knife"))) // dao đĩa 0đ
+        assertEquals(250_000, Pricing.unitPrice(cake, 0, emptyList()))
+        assertEquals(370_000, Pricing.unitPrice(cake, 2, emptyList()))            // 20cm +120k
+        assertEquals(395_000, Pricing.unitPrice(cake, 2, listOf("candle", "card"))) // +10k +15k
+        assertEquals(395_000, Pricing.unitPrice(cake, 2, listOf("candle", "card", "knife"))) // dao đĩa 0đ
     }
 
     @Test fun sizeIsIgnoredForUnitProducts() {
-        assertEquals(65_000, Pricing.unitPrice(tiramisu, 2, emptyList()))
+        assertEquals(25_000, Pricing.unitPrice(pizza, 2, emptyList()))
     }
 
     @Test fun shippingIsFreeFrom500kOrPickup() {

@@ -81,6 +81,7 @@ import vn.nguyenbao.bakery.domain.model.Product
 import vn.nguyenbao.bakery.domain.repository.AuthRepository
 import vn.nguyenbao.bakery.domain.repository.CatalogRepository
 import vn.nguyenbao.bakery.ui.common.CopyPool
+import vn.nguyenbao.bakery.ui.common.appContainer
 import vn.nguyenbao.bakery.ui.common.appViewModel
 import vn.nguyenbao.bakery.ui.components.BIcon
 import vn.nguyenbao.bakery.ui.components.CakeImage
@@ -126,7 +127,7 @@ data class HomeUiState(
 
 @Composable
 fun HomeScreen(
-    onOpenProduct: (String) -> Unit, onCustomOrder: () -> Unit, onAdvisor: () -> Unit, onAccount: () -> Unit, onOpenOrders: () -> Unit = {},
+    onOpenProduct: (String) -> Unit, onCustomOrder: () -> Unit, onAdvisor: () -> Unit, onOpenCart: () -> Unit, onOpenOrders: () -> Unit = {},
     onPromos: () -> Unit = {}, // lối vào màn Ưu đãi (nút nổi "Nhận voucher")
     contentPadding: PaddingValues,
 ) {
@@ -141,7 +142,8 @@ fun HomeScreen(
     val scope = rememberCoroutineScope()
     Column(Modifier.fillMaxSize().background(c.background)) {
     val quotes by vm.pendingQuotes.collectAsStateWithLifecycle()
-    HomeTopBar(season, quotes, onOpenOrders, onAccount, Modifier.padding(top = contentPadding.calculateTopPadding()))
+    val cartCount = appContainer().cart.items.collectAsStateWithLifecycle().value.sumOf { it.quantity }
+    HomeTopBar(season, cartCount, quotes, onOpenCart, onOpenOrders, Modifier.padding(top = contentPadding.calculateTopPadding()))
     Box(Modifier.weight(1f)) {
     LazyVerticalGrid(
         columns = GridCells.Fixed(2), modifier = Modifier.fillMaxSize(), state = grid,
@@ -211,12 +213,23 @@ fun HomeScreen(
     }
 }
 
+/** Nút tròn trên đầu trang, có chấm số đỏ khi [count] > 0. */
+@Composable
+private fun TopBarIcon(icon: Ico, label: String, count: Int, onClick: () -> Unit) {
+    Box {
+        IconCircleButton(icon, label, onClick)
+        if (count > 0) Text(if (count > 99) "99+" else "$count", style = Bakery.type.muted.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+            color = Color.White, modifier = Modifier.align(Alignment.TopEnd).offset(x = 3.dp, y = (-3).dp).popOnChange(count)
+                .size(18.dp).clip(CircleShape).background(Color(0xFFC8323A)).wrapContentSize(Alignment.Center))
+    }
+}
+
 /**
  * Thanh đầu trang: nền trắng riêng, đứng yên khi cuộn, mép dưới là dải viền mùa giống thanh điều hướng dưới
  * (đối xứng trên–dưới). Ô tìm kiếm nằm dưới dải viền, trong phần nội dung. Mùa Noel: nhành thông vắt qua mép dải viền.
  */
 @Composable
-private fun HomeTopBar(season: Season, pendingQuotes: Int, onOpenOrders: () -> Unit, onAccount: () -> Unit, modifier: Modifier = Modifier) {
+private fun HomeTopBar(season: Season, cartCount: Int, pendingQuotes: Int, onOpenCart: () -> Unit, onOpenOrders: () -> Unit, modifier: Modifier = Modifier) {
     val c = Bakery.colors
     Box(Modifier.fillMaxWidth().background(c.surface).then(modifier)) {
         Column {
@@ -225,15 +238,10 @@ private fun HomeTopBar(season: Season, pendingQuotes: Int, onOpenOrders: () -> U
                 Image(painterResource(vn.nguyenbao.bakery.R.drawable.logo_full), "Nguyên Bảo Bakery",
                     Modifier.height(42.dp))
                 Spacer(Modifier.weight(1f))
-                // Chuông: có báo giá mới cần bạn chốt thì hiện số, bấm sang mục Đơn hàng
-                Box {
-                    IconCircleButton(Ico.Bell, if (pendingQuotes > 0) "$pendingQuotes báo giá chờ bạn chốt" else "Thông báo đơn hàng", onOpenOrders)
-                    if (pendingQuotes > 0) Text("$pendingQuotes", style = Bakery.type.muted.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
-                        color = Color.White, modifier = Modifier.align(Alignment.TopEnd).offset(x = 3.dp, y = (-3).dp).popOnChange(pendingQuotes)
-                            .size(18.dp).clip(CircleShape).background(Color(0xFFC8323A)).wrapContentSize(Alignment.Center))
-                }
+                // Giỏ hàng (số món đang có) và Đơn hàng (số báo giá chờ chốt) ngay trên đầu trang
+                TopBarIcon(Ico.Cart, if (cartCount > 0) "Giỏ hàng, $cartCount món" else "Giỏ hàng", cartCount, onOpenCart)
                 Spacer(Modifier.width(8.dp))
-                IconCircleButton(Ico.User, "Tài khoản", onAccount)
+                TopBarIcon(Ico.Receipt, if (pendingQuotes > 0) "Đơn hàng, $pendingQuotes báo giá chờ chốt" else "Đơn hàng", pendingQuotes, onOpenOrders)
             }
             SeasonEdge(season, Modifier.fillMaxWidth().height(12.dp))
         }
@@ -261,7 +269,7 @@ private fun SearchBox(value: String, onChange: (String) -> Unit, bg: Color = Bak
             modifier = Modifier.weight(1f).semantics { contentDescription = "Tìm bánh" },
             decorationBox = { inner ->
                 Box {
-                    if (value.isEmpty()) Text("Tìm: dâu tây, tiramisu, bánh 18cm…", style = Bakery.type.body, color = c.muted)
+                    if (value.isEmpty()) Text("Tìm: nơ hồng, bento, pizza…", style = Bakery.type.body, color = c.muted)
                     inner()
                 }
             },

@@ -78,6 +78,8 @@ data class DashboardState(
     val week: List<DayRevenue> = emptyList(),
     val todayDeliveries: List<Order> = emptyList(),
     val catalogEmpty: Boolean = false,
+    /** Còn món của thực đơn mẫu cũ (ảnh minh hoạ) */
+    val catalogOutdated: Boolean = false,
 )
 
 @Composable
@@ -112,6 +114,12 @@ fun AdminHomeScreen(onOpenOrders: (Int) -> Unit, onAccount: () -> Unit, onMessag
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)
             .padding(top = 16.dp, bottom = contentPadding.calculateBottomPadding() + 16.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            if (s.catalogOutdated) BakeryCard(background = c.accentSoft, bordered = false) {
+                Text("Có thực đơn mới với ảnh bánh thật", style = Bakery.type.title, color = c.accentInk)
+                Text("Thay 9 món mẫu cũ bằng 9 món mới. Giá, ảnh bạn đã sửa trên món mẫu cũ sẽ mất; món bạn tự thêm và đơn hàng giữ nguyên.",
+                    style = Bakery.type.muted, color = c.text, modifier = Modifier.padding(top = 2.dp, bottom = 10.dp))
+                PrimaryButton("Cập nhật thực đơn", { vm.seed(onMessage) }, small = true, loading = vm.seeding)
+            }
             if (s.catalogEmpty) BakeryCard(background = c.accentSoft, bordered = false) {
                 Text("Thực đơn đang trống", style = Bakery.type.title, color = c.accentInk)
                 Text("Nạp 9 mẫu bánh có sẵn để bắt đầu, sau đó sửa giá và ảnh trong mục Sản phẩm.", style = Bakery.type.muted,

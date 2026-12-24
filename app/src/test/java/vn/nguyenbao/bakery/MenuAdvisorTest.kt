@@ -25,14 +25,20 @@ class MenuAdvisorTest {
     }
 
     @Test fun picksSizeByNumberOfPeople() {
-        val r = advisor.answer("Sinh nhật 10 người, thích socola, tầm 400k", menu)
-        assertEquals("chocolate", r.suggestions.single().productId)
+        val r = advisor.answer("Sinh nhật 10 người, thích xoài, tầm 400k", menu)
+        assertEquals("mango", r.suggestions.single().productId)
         assertEquals(1, r.suggestions.single().sizeIndex) // 18cm cho 8–10 người
     }
 
     @Test fun hiddenProductsAreNotSuggested() {
-        val hidden = menu.map { if (it.id == "matcha") it.copy(available = false) else it }
-        val r = advisor.answer("có bánh trà xanh không", hidden)
+        val hidden = menu.map { if (it.id == "pizza") it.copy(available = false) else it }
+        val r = advisor.answer("có pizza không", hidden)
+        assertTrue(r.suggestions.isEmpty())
+        assertTrue(r.suggestCustomOrder)
+    }
+
+    @Test fun flavourNotInMenuLeadsToCustomOrder() {
+        val r = advisor.answer("có bánh socola không", menu)
         assertTrue(r.suggestions.isEmpty())
         assertTrue(r.suggestCustomOrder)
     }
