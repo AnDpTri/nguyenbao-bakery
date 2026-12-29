@@ -4,7 +4,8 @@
  * Không đụng tới giao diện hay mạng. Đơn ở đây giữ đúng tên trường như trên Firestore.
  */
 
-import type { Action, Actor, Ask, Contact, Deal, Doc, Filter, Item, Line, LogType, Method, Order, Product, Row, Side, Status, Waiting } from './types.ts'
+import type { Action, Actor, Ask, Contact, CustomerAction, Deal, Doc, Filter, Item, Line, LogType, Method,
+  Order, Product, Row, Side, Status, Waiting } from './types.ts'
 
 // ---------------------------------------------------------------- Nhãn
 export const STATUS: Record<Status, string> = { WAITING: 'Chờ tiệm xác nhận', QUOTED: 'Chờ khách chốt', AWAITING_DEPOSIT: 'Chờ đặt cọc', CONFIRMED: 'Đã nhận đơn', IN_PROGRESS: 'Đang làm',
@@ -109,6 +110,11 @@ const talkTurn = (o: Order) => o.log.findLast(e => TALK.includes(e.type))?.by ==
 export const shopTalks = (o: Order) => needsQuote(o) && o.status === 'WAITING' && talkTurn(o) === 'shop'
 export const customerTalks = (o: Order) => needsQuote(o) && o.status === 'WAITING' && talkTurn(o) === 'customer'
 export const canPropose = (o: Order) => needsQuote(o) && o.refunded === 0 && ['AWAITING_DEPOSIT', 'CONFIRMED', 'IN_PROGRESS', 'READY'].includes(o.status)
+/** Tiệm đã hoàn thêm tiền mà khách chưa xác nhận */
+export const refundUnseen = (o: Order) => o.refunded > 0 && !!pending(o, 'REFUND_OUT', 'REFUND_SEEN')
+/** Khách tự hủy được, hoàn đủ tiền: khi tiệm chưa bắt đầu làm */
+export const freeCancel = (o: Order) => ['WAITING', 'QUOTED', 'AWAITING_DEPOSIT', 'CONFIRMED'].includes(o.status)
+export const canReportIssue = (o: Order, now: number) => o.status === 'DONE' && now - o.completedAt <= ISSUE_HOURS * 3_600_000
 export const unanswered = (o: Order) => { const e = o.log.at(-1); return e?.type === 'MESSAGE' && e.by === 'customer' ? e : null }
 export const statusLabel = (o: Order) => o.status !== 'WAITING' ? STATUS[o.status] : needsQuote(o) ? 'Đang trao đổi' : 'Chờ xác nhận'
 export function summary(o: Order) {
@@ -140,18 +146,35 @@ export function draftQuestion(o: Order) {
     : 'Bạn còn muốn dặn gì về trang trí hay độ ngọt không? Xong tiệm gửi phiếu chốt để bạn xem.')).slice(0, TEXT_MAX)
 }
 
-// ---------------------------------------------------------------- Thao tác của tiệm (OrderFlow.apply)
+// ---------------------------------------------------------------- Thao tác của hai phía (OrderFlow.apply)
 export const TEXT_MAX = 500, MAX_LOG = 200
+/** Khách báo bánh có vấn đề trong chừng này giờ sau khi nhận */
+export const ISSUE_HOURS = 24
+/** Bản điều khoản khách đồng ý cùng phiếu chốt (Policies.VERSION). App đổi thì đổi ở đây, ca thử đối chiếu sẽ báo nếu quên. */
+export const POLICY_VERSION = '29/12/2026'
+/** Khách đang thao tác trên đơn của mình */
+export const customer = (uid: string, name: string): Actor =>
+  ({ uid, name: name.trim() ? name : 'Khách', isAdmin: false, side: 'customer' })
+const CUSTOMER_ONLY: Record<CustomerAction['do'], true> = { AcceptQuote: true, ConfirmTalk: true, AcceptChange: true, RejectChange: true,
+  AskQuoteChange: true, DeclineQuote: true, ReportTransfer: true, CustomerCancel: true, RequestCancel: true, ConfirmReceived: true,
+  ReportIssue: true, ConfirmRefund: true }
 export class Refuse extends Error {}
 function no(m: string): never { throw new Refuse(m) }
 const inRange = (n: number, a: number, b: number) => Number.isSafeInteger(n) && n >= a && n <= b
 
-/** Kiểm tra và áp một thao tác của tiệm. Sai bước hoặc sai tiền thì ném Refuse có câu giải thích, đơn giữ nguyên. */
+/** Kiểm tra và áp một thao tác. Sai bước, sai phía hoặc sai tiền thì ném Refuse có câu giải thích, đơn giữ nguyên. */
 export function apply(o: Order, a: Action, by: Actor, now: number): Order {
-  if (o.log.length >= MAX_LOG) no('Đơn đã quá nhiều ghi chép, hai bên liên hệ qua điện thoại giúp nhé.')
+  const side = by.side ?? 'shop'
+  if (side === 'customer' && by.uid !== o.userId) no('Đơn này không phải của bạn.')
+  // Khách dừng ở 150 dòng (khớp luật Firestore) để tiệm luôn còn chỗ làm nốt đơn
+  if (o.log.length >= (side === 'shop' ? MAX_LOG : MAX_LOG - 50)) no('Đơn đã quá nhiều ghi chép, hai bên liên hệ qua điện thoại giúp nhé.')
+  if (Object.hasOwn(CUSTOMER_ONLY, a.do)) { if (side !== 'customer') no('Bước này phải do khách tự xác nhận.') }
+  else if (a.do !== 'Message' && side !== 'shop') no('Chỉ tiệm làm được bước này.')
   const add = (patch: Partial<Order>, type: LogType, text = '', amount = 0, method: Method = '', ref = ''): Order => ({ ...o, ...patch,
-    log: [...o.log, { at: now, type, by: 'shop', uid: by.uid, name: by.name, text: text.trim().slice(0, TEXT_MAX), amount, method, ref: ref.trim().slice(0, 40) }] })
-  const spoken = needsQuote(o) ? { talk: Math.max(o.talk, 1) } : {}
+    log: [...o.log, { at: now, type, by: side, uid: by.uid, name: by.name,
+      text: text.trim().slice(0, TEXT_MAX), amount, method, ref: ref.trim().slice(0, 40) }] })
+  // Dấu đã trao đổi: tiệm nói trước là 1, khách đáp lại là 2
+  const spoken = !needsQuote(o) ? {} : { talk: side === 'shop' ? Math.max(o.talk, 1) : o.talk >= 1 ? 2 : 0 }
   const admin = () => { if (!by.isAdmin) no('Bước này cần tài khoản quản trị.') }
   const need = (...s: Status[]) => { if (!s.includes(o.status)) no(`Đơn ${o.id} đang ở bước “${STATUS[o.status]}” nên chưa làm được việc này.`) }
   const words = (t: string, what: string, min = 3) => { if (t.trim().length < min) no(`Bạn ghi ${what} giúp nhé.`) }
@@ -245,6 +268,67 @@ export function apply(o: Order, a: Action, by: Actor, now: number): Order {
       if (!needsQuote(o)) no('Đơn này không cần ghi cuộc trao đổi.')
       need('WAITING', 'QUOTED'); words(a.text, 'điều hai bên đã thống nhất', 10)
       return add(spoken, 'TALK_NOTE', `${a.channel}: ${a.text.trim()}`)
+    // ------------------------------------------------------------ Khách
+    case 'AcceptQuote':
+      need('QUOTED')
+      if (a.quoteNo !== o.quoteNo) no('Tiệm vừa gửi phiếu mới. Bạn xem lại rồi hãy đồng ý.')
+      if (o.quoteUntil >= 1 && o.quoteUntil < now) no('Phiếu đã hết hạn. Bạn nhắn tiệm gửi lại nhé.')
+      if (o.receiveAt >= 1 && o.receiveAt <= now) no('Giờ nhận trong phiếu đã qua. Bạn nhắn tiệm hẹn lại giờ nhé.')
+      return add({ status: 'AWAITING_DEPOSIT' }, 'QUOTE_ACCEPTED', `Lần ${o.quoteNo}, đồng ý điều khoản bản ${POLICY_VERSION}`, o.total)
+    case 'AskQuoteChange':
+      need('QUOTED'); words(a.text, 'phần muốn sửa')
+      return add({ status: 'WAITING' }, 'QUOTE_CHANGE', a.text)
+    case 'DeclineQuote':
+      need('QUOTED')
+      return add({ status: 'CANCELLED', cancelledBy: 'customer',
+        cancelReason: (a.reason.trim() || 'Khách không chốt phiếu').slice(0, TEXT_MAX) }, 'QUOTE_DECLINED', a.reason)
+    case 'ReportTransfer':
+      if (due(o) <= 0) no('Đơn này không còn khoản nào phải trả.')
+      need('AWAITING_DEPOSIT', 'CONFIRMED', 'IN_PROGRESS', 'READY', 'DELIVERING')
+      if (openTransfer(o)) no('Tiệm đang kiểm tra khoản bạn báo trước đó.')
+      if (!inRange(a.amount, 1_000, due(o))) no(`Số tiền phải từ 1.000đ đến ${vnd(due(o))}.`)
+      words(a.ref, 'mã giao dịch hoặc 4 số cuối tài khoản chuyển', 4)
+      return add({}, 'TRANSFER_REPORTED', '', a.amount, 'TRANSFER', a.ref)
+    case 'CustomerCancel':
+      if (!freeCancel(o)) no('Tiệm đã bắt đầu làm bánh. Bạn gửi yêu cầu hủy để tiệm trả lời.')
+      words(a.reason, 'lý do hủy')
+      return add({ status: 'CANCELLED', cancelReason: a.reason.trim().slice(0, TEXT_MAX), cancelledBy: 'customer', proposal: null,
+        refundDue: o.received }, 'CANCELLED', a.reason, o.received)
+    case 'RequestCancel':
+      need('IN_PROGRESS', 'READY', 'DELIVERING')
+      if (openCancelRequest(o)) no('Tiệm đang xem yêu cầu hủy của bạn.')
+      words(a.reason, 'lý do hủy')
+      return add({}, 'CANCEL_REQUEST', a.reason)
+    case 'ConfirmReceived':
+      need('DONE')
+      if (o.log.some(e => e.type === 'RECEIVED_OK')) no('Bạn đã xác nhận rồi.')
+      return add({}, 'RECEIVED_OK')
+    case 'ReportIssue':
+      need('DONE')
+      if (openIssue(o)) no('Tiệm đang xử lý khiếu nại trước của bạn.')
+      if (!canReportIssue(o, now)) no(`Đã quá ${ISSUE_HOURS} giờ kể từ khi nhận bánh. Bạn gọi tiệm để được hỗ trợ.`)
+      words(a.text, 'vấn đề của bánh', 5)
+      return add({}, 'ISSUE', a.text)
+    case 'ConfirmRefund':
+      if (!refundUnseen(o)) no('Chưa có khoản hoàn nào cần xác nhận.')
+      return add({}, 'REFUND_SEEN', '', o.refunded)
+    case 'ConfirmTalk':
+      if (!openTalkNote(o)) no('Không có nội dung nào cần xác nhận.')
+      return add(spoken, 'TALK_OK')
+    case 'RejectChange':
+      if (!o.proposal) no('Tiệm không có đề nghị đổi nào đang chờ.')
+      return add({ proposal: null }, 'CHANGE_REJECTED', a.reason)
+    case 'AcceptChange': {
+      const p = o.proposal ?? no('Tiệm đã rút đề nghị này.')
+      if (a.no !== p.no) no('Tiệm vừa sửa đề nghị. Bạn xem lại rồi hãy đồng ý.')
+      if (!canPropose(o)) no(`Đơn ${o.id} đang ở bước “${STATUS[o.status]}” nên không đổi phiếu được nữa.`)
+      const next = { deal: p.deal, receiveAt: p.receiveAt, address: p.address, quoteItems: p.items, subtotal: p.subtotal,
+        shippingFee: p.shippingFee, total: p.total, quoteNote: p.note, quoteNo: p.no, proposal: null, refundDue: Math.max(0, o.received - p.total) }
+      // Chưa bắt đầu làm thì tổng mới có thể khiến cọc thiếu hoặc vừa đủ; đang làm rồi thì giữ nguyên bước
+      const early = o.status === 'AWAITING_DEPOSIT' || o.status === 'CONFIRMED'
+      const status = !early ? o.status : depositMissing({ ...o, ...next }) > 0 ? 'AWAITING_DEPOSIT' : 'CONFIRMED'
+      return add({ ...next, status }, 'CHANGE_ACCEPTED', `Lần ${p.no}`, p.total)
+    }
   }
 }
 

@@ -18,9 +18,19 @@ export type Order = {
   imageKey: string; deal: Deal | null; talk: number; proposal: Proposal | null; quoteUntil: number; quoteNo: number
   received: number; refundDue: number; refunded: number; cancelReason: string; cancelledBy: string; log: LogEntry[]
 }
-export type Actor = { uid: string; name: string; isAdmin: boolean }
-/** Thao tác của tiệm, cùng tên với OrderAction trong app */
-export type Action =
+/** Không ghi side thì là người của tiệm, để trang quản trị gọi như trước. Phía khách dùng customer() trong flow.ts. */
+export type Actor = { uid: string; name: string; isAdmin: boolean; side?: Side }
+/** Thao tác của khách, cùng tên với OrderAction trong app */
+export type CustomerAction =
+  /** quoteNo, no: đúng lần gửi phiếu khách đang xem, để không chốt nhầm giá vừa bị đổi */
+  | { do: 'AcceptQuote'; quoteNo: number }
+  | { do: 'AcceptChange'; no: number }
+  | { do: 'ConfirmTalk' | 'ConfirmReceived' | 'ConfirmRefund' }
+  | { do: 'RejectChange' | 'DeclineQuote' | 'CustomerCancel' | 'RequestCancel'; reason: string }
+  | { do: 'AskQuoteChange' | 'ReportIssue'; text: string }
+  | { do: 'ReportTransfer'; amount: number; ref: string }
+/** Thao tác của cả hai phía, cùng tên với OrderAction trong app */
+export type Action = CustomerAction
   | { do: 'Confirm' | 'WithdrawChange' | 'Advance' }
   | { do: 'SendQuote'; items: Item[]; shippingFee: number; note: string; validUntil: number; deal: Deal | null; receiveAt: number; address: string }
   | { do: 'RecordMoney'; amount: number; method: Method; ref: string; note: string }

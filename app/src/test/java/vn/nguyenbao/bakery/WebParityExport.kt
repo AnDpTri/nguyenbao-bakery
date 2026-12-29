@@ -16,6 +16,9 @@ import vn.nguyenbao.bakery.data.firebase.toMap
 import vn.nguyenbao.bakery.data.seed.SeedData
 import vn.nguyenbao.bakery.data.seed.TestData
 import vn.nguyenbao.bakery.domain.model.*
+import vn.nguyenbao.bakery.ui.cart.Bill
+import vn.nguyenbao.bakery.ui.cart.CartLine
+import vn.nguyenbao.bakery.ui.cart.MAX_LINES
 import vn.nguyenbao.bakery.ui.orders.shopMain
 import vn.nguyenbao.bakery.ui.orders.shopOthers
 import vn.nguyenbao.bakery.util.TimeUtil
@@ -126,7 +129,11 @@ class WebParityExport {
                 val s = SalesInsights.build(all, menu, costs, emptyList(), now)
                 mapOf("products" to menu.map { mapOf("id" to it.id, "data" to it.toMap(), "cost" to costs[it.id]) }, "out" to listOf(s.quotesSent, s.quotesWon, s.replyTime, s.lost.map { listOf(if (it.byShop) "Tiệm" else "Khách", it.reason, it.count, it.value) },
                     s.thin.map { listOf(it.first.id, it.second) }, s.noCost, s.vouchers.map { listOf(it.title, it.orders, it.value) }, s.profit.map { listOf(it.product.id, it.quantity, it.sales, it.profit) }, s.unsold.map { it.id }))
-            })
+            },
+            // Để cuối cùng: dùng chung bộ sinh số ngẫu nhiên nên đứng trước sẽ làm đổi hết các tình huống ở trên
+            "customer" to customerCases(all, now), "says" to contactCases(now), "carts" to cartCases(),
+            "cartRules" to mapOf("maxLines" to MAX_LINES, "sizes" to ShopConfig.sizes.map { listOf(it.label, it.people, it.extra) },
+                "flavors" to ShopConfig.flavors, "addons" to ShopConfig.addons.map { listOf(it.id, it.label, it.price) }))
         File("build/web-parity.json").writeText(json(out))
         // Dữ liệu mẫu cho bản web chạy thử trên máy: đúng bộ mà app demo đang dùng
         val demo = DemoOrderRepository().allOrders().first()
@@ -145,6 +152,141 @@ class WebParityExport {
         val a = vary(any(*SeedData.products.toTypedArray())); val b = vary(a); val e = ProductEdit(if (it % 10 == 0) null else a, b, any(0L, 90_000L), any(0L, 90_000L, 200_000L), any("", "cũ"), any("", "mới")); val pct = rnd.nextInt(-90, 91)
         mapOf("id" to b.id, "before" to e.before?.toMap(), "after" to b.toMap(), "costBefore" to e.costBefore, "costAfter" to e.costAfter, "noteBefore" to e.noteBefore, "noteAfter" to e.noteAfter, "blockers" to ProductRules.blockers(b), "margin" to ProductRules.margin(b.price, e.costAfter),
             "pct" to pct, "percent" to ProductRules.percent(b.price, pct), "changes" to ProductRules.changes(e, "Chủ tiệm", 1L, "vì sao").map { c -> c.toMap() })
+    }
+
+    private fun go(a: OrderAction, name: String, vararg more: Pair<String, Any?>) = a to mapOf("do" to name, *more)
+
+    /** Thao tác của khách với tham số đúng lẫn sai. Phần đúng nhiều hơn để đơn còn đi tiếp được. */
+    private fun customerMove(o: Order): Pair<OrderAction, Map<String, Any?>> {
+        val text = any("đổi ý rồi", "đổi ý rồi", "  ghi đủ dài để qua  ", "Bánh bị móp góc", "ok", "", "   ", "x".repeat(600))
+        val ref = any("FT123456", "FT123456", " 4 số 9981 ", "12", "", "9".repeat(60))
+        val amount = any(o.depositMissing, o.due, o.due, 1_000L, 999L, 0L, -5L, o.due + 1)
+        val quoteNo = any(o.quoteNo, o.quoteNo, o.quoteNo, o.quoteNo - 1)
+        val changeNo = (o.proposal?.no ?: 0).let { any(it, it, it, it + 1) }
+        return when (rnd.nextInt(13)) {
+            0 -> go(OrderAction.AcceptQuote(quoteNo), "AcceptQuote", "quoteNo" to quoteNo)
+            1 -> go(OrderAction.ConfirmTalk, "ConfirmTalk")
+            2 -> go(OrderAction.AcceptChange(changeNo), "AcceptChange", "no" to changeNo)
+            3 -> go(OrderAction.RejectChange(text), "RejectChange", "reason" to text)
+            4 -> go(OrderAction.AskQuoteChange(text), "AskQuoteChange", "text" to text)
+            5 -> go(OrderAction.DeclineQuote(text), "DeclineQuote", "reason" to text)
+            6 -> go(OrderAction.ReportTransfer(amount, ref), "ReportTransfer", "amount" to amount, "ref" to ref)
+            7 -> go(OrderAction.CustomerCancel(text), "CustomerCancel", "reason" to text)
+            8 -> go(OrderAction.RequestCancel(text), "RequestCancel", "reason" to text)
+            9 -> go(OrderAction.ConfirmReceived, "ConfirmReceived")
+            10 -> go(OrderAction.ReportIssue(text), "ReportIssue", "text" to text)
+            11 -> go(OrderAction.ConfirmRefund, "ConfirmRefund")
+            else -> go(OrderAction.Message(text), "Message", "text" to text)
+        }
+    }
+
+    /** Bước hợp lý của tiệm, chỉ để đưa đơn tới chỗ khách có việc phải trả lời */
+    private fun shopHelps(o: Order, t: Long): OrderAction {
+        val quote = OrderAction.SendQuote(listOf(QuoteItem("Bánh hai tầng", any(450_000L, 900_000L))), 20_000, "",
+            t + any(1, 10) * 86_400_000L)
+        val held = (o.received - o.refunded - o.refundLeft).coerceAtLeast(0)
+        return any(OrderAction.Confirm(), OrderAction.Message("Dạ tiệm đây ạ"), OrderAction.NoteTalk("Gọi điện", "Bánh 20cm vani ít ngọt"),
+            quote, quote, OrderAction.RecordMoney(any(o.due, o.depositMissing, o.due + 50_000), MoneyMethod.CASH), OrderAction.Advance,
+            OrderAction.Advance, OrderAction.TransferNotFound("chưa thấy tiền"), OrderAction.Refund(o.refundLeft, MoneyMethod.CASH, ""),
+            OrderAction.Refund(o.refundLeft, MoneyMethod.CASH, ""), OrderAction.ResolveIssue("tiệm xin lỗi bạn", held),
+            OrderAction.WithdrawChange)
+    }
+
+    private fun customerCases(all: List<Order>, now: Long): List<Map<String, Any?>> {
+        val out = mutableListOf<Map<String, Any?>>(); val refused = mutableMapOf<String, Int>(); val passed = mutableMapOf<String, Int>()
+        /** Thử một thao tác, ghi lại kết quả. Mỗi câu từ chối giữ 3 mẫu, mỗi thao tác thành công giữ 150 mẫu là đủ tin. */
+        fun attempt(o: Order, move: Pair<OrderAction, Map<String, Any?>>, by: Actor, t: Long): Order? {
+            val r = OrderFlow.apply(o, move.first, by, t); val after = r.getOrNull(); val error = r.exceptionOrNull()?.message
+            val name = move.second["do"].toString(); val seen = if (error == null) passed else refused
+            val key = if (error == null) name else name + error.replace(o.id, "")
+            seen[key] = (seen[key] ?: 0) + 1
+            if (seen.getValue(key) > (if (error == null) 150 else 3)) return after
+            val old = o.toMap()
+            out += mapOf("id" to o.id, "before" to old, "action" to move.second, "now" to t, "error" to error,
+                "by" to mapOf("uid" to by.uid, "name" to by.name, "isAdmin" to by.isAdmin, "side" to by.side.key),
+                "changed" to after?.toMap()?.filter { (k, v) -> old[k] != v })
+            return after
+        }
+        val boss = Actor.of(SeedData.demoAdmin)
+        repeat(3000) { run ->
+            var o = all[run % all.size]; val me = Actor(o.userId, o.customerName, Side.CUSTOMER)
+            if (run % 2 == 0 && !o.status.isActive) o = o.copy(status = OrderStatus.WAITING, received = 0, refundDue = 0, refunded = 0,
+                cancelReason = "", cancelledBy = "", completedAt = 0, log = o.log.take(1), receiveAt = now + 2 * 86_400_000)
+            if (run % 6 == 1) o = o.copy(status = OrderStatus.DONE, completedAt = now)
+            // Khoản hoàn cũng hiếm khi đi tới được, nên đặt sẵn đơn đã hủy mà tiệm còn giữ tiền
+            if (run % 6 == 3) o = o.copy(status = OrderStatus.CANCELLED, received = 100_000, refundDue = 100_000,
+                refunded = 0, log = o.log.take(1))
+            var t = now
+            repeat(16) {
+                t += 60_000
+                if (rnd.nextBoolean()) OrderFlow.apply(o, shopHelps(o, t), boss, t).onSuccess { x -> o = x }
+                else when (rnd.nextInt(12)) {
+                    // Sai người, sai phía, để lâu quá hạn: chỉ thử, không giữ kết quả
+                    0 -> attempt(o, customerMove(o), Actor("nguoi-la", "Người lạ", Side.CUSTOMER), t)
+                    1 -> attempt(o, customerMove(o), boss, t)
+                    2 -> attempt(o, shopAction(o, t), me, t)
+                    3, 4 -> attempt(o, customerMove(o), me, t + 3 * 86_400_000L)
+                    // Khách dừng ở 150 dòng, tiệm ở 200
+                    5 -> o.copy(log = List(any(149, 150, 199, 200)) { o.log.first() }).let { attempt(it, customerMove(it), any(me, boss), t) }
+                    else -> attempt(o, customerMove(o), me, t)?.let { x -> o = x }
+                }
+            }
+        }
+        println("WEB_PARITY khách: ${out.size} tình huống, thành công: $passed, ${refused.size} kiểu từ chối")
+        return out
+    }
+
+    /** Nhắn tin ở mục Liên hệ, cả hai phía */
+    private fun contactCases(now: Long): List<Map<String, Any?>> = buildList {
+        val lan = SeedData.demoCustomer
+        fun person(u: UserProfile) = mapOf("uid" to u.uid, "name" to u.name, "phone" to u.phone,
+            "blocked" to u.blocked, "staff" to u.isStaff)
+        repeat(60) {
+            var c: Contact? = null
+            repeat(12) { i ->
+                if (rnd.nextInt(5) == 0) c = c?.copy(open = false)
+                val probe = c?.takeIf { rnd.nextInt(8) == 0 }?.let { k -> k.copy(messages = List(any(299, 300)) { k.messages.first() }) }
+                val before = probe ?: c
+                val by = any(lan, lan, lan.copy(name = "Lan đổi tên", phone = "0911"), SeedData.demoAdmin, SeedData.demoAdmin,
+                    lan.copy(blocked = true), lan.copy(uid = "nguoi-la"))
+                val text = any("Tiệm ơi", "  còn bánh không ạ  ", "", "   ", "x".repeat(600))
+                val ai = any("", "Khách: hỏi trợ lý", "y".repeat(7_000))
+                val product = if (by.isStaff) "" else any("", "bow", "z".repeat(90)); val order = any("", "DH1031")
+                // Khách gửi kèm lời mời hay mã đơn thì phải bị bỏ đi, chỉ tiệm mới gắn được
+                val r = ContactFlow.send(before, by, lan.uid, text, now + i, ai, invite = !by.isStaff, product = product, order = order)
+                add(mapOf("before" to before?.let { contact(it) }, "by" to person(by), "customerUid" to lan.uid,
+                    "text" to text, "now" to now + i,
+                    "aiPart" to ai, "product" to product, "order" to order, "error" to r.exceptionOrNull()?.message,
+                    "after" to r.getOrNull()?.let { contact(it) }))
+                if (probe == null) c = r.getOrNull() ?: c
+            }
+        }
+    }
+
+    /** Giỏ hàng tính như CartViewModel.bill. Ưu đãi Noel chỉ có ở bánh kem nên ở đơn có giá luôn bằng 0. */
+    private fun cartCases(): List<Map<String, Any?>> = List(600) {
+        val menu = if (rnd.nextInt(4) == 0) SeedData.products + SeedData.shopCakes else SeedData.products.filterNot { it.needsTalk }
+        val shop = ShopSettings(shippingFee = any(20_000L, 25_000L, 0L), freeShipFrom = any(500_000L, 300_000L, 0L))
+        val delivery = any(DeliveryMethod.SHIP, DeliveryMethod.PICKUP)
+        val lines = List(rnd.nextInt(0, 9)) {
+            val p = any(*menu.toTypedArray()).let { if (rnd.nextInt(12) == 0) it.copy(status = ProductStatus.SOLD_OUT) else it }
+            val addons = any("", "candle", "card,candle", "candle,card,knife", "knife", "vang").split(",").filter { it.isNotEmpty() }
+            val item = CartItem("k", p.id, rnd.nextInt(3), rnd.nextInt(3), addons, any(1, 2, 3, 50), any("", "Mừng Mẹ"), any("", "18"))
+            CartLine(item, p, Pricing.unitPrice(p, item.sizeIndex, item.addonIds))
+        }
+        val v = Voucher("V", "", "", any(*VoucherKind.entries.toTypedArray()), any(5L, 10L, 50L, 15_000L, 65_000L),
+            any(0L, 30_000L), any(0L, 100_000L)).let { if (it.kind == VoucherKind.PERCENT) it.copy(value = minOf(it.value, 50)) else it }.takeIf { rnd.nextInt(4) > 0 }
+        val sub = lines.sumOf { it.total }; val asks = lines.any { it.product.needsTalk }
+        val ship = Pricing.shipping(sub, delivery, shop); val off = v?.let { Promos.voucherOff(it, sub, ship) } ?: 0
+        val bill = if (asks) Bill(0, 0, 0, 0, 0, v) else Bill(sub, ship, 0, 0, off, v)
+        mapOf("lines" to lines.map { l -> mapOf("product" to mapOf("id" to l.product.id, "data" to l.product.toMap()),
+            "item" to l.item.let { i -> mapOf("productId" to i.productId, "sizeIndex" to i.sizeIndex, "flavorIndex" to i.flavorIndex,
+                "addonIds" to i.addonIds, "quantity" to i.quantity, "cakeText" to i.cakeText, "candleNumber" to i.candleNumber) },
+            "line" to OrderLine(l.product.id, l.product.name, l.optionText, l.item.quantity, l.unitPrice, l.item.cakeText,
+                if (l.product.sized) l.item.sizeIndex else 0, l.item.addonIds).toMap()) },
+            "shop" to shop.toMap(), "delivery" to delivery.name, "asks" to asks,
+            "voucher" to v?.let { mapOf("kind" to it.kind.name, "value" to it.value, "maxOff" to it.maxOff, "minOrder" to it.minOrder) },
+            "sub" to bill.sub, "ship" to bill.ship, "off" to bill.discount, "total" to bill.total)
     }
 
     private fun contact(c: Contact) = mapOf("id" to c.uid, "data" to mapOf("name" to c.name, "phone" to c.phone, "open" to c.open, "aiPart" to c.aiPart, "updatedAt" to c.updatedAt,
