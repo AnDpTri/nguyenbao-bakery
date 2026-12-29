@@ -1,0 +1,21 @@
+/* Mọi mã màu, cỡ chữ, khoảng cách nằm ở đây. Ba kiểu chỉ khác nhau ở phần màu và cách dàn trang. */
+:root {
+  --chu: 'Be Vietnam Pro', system-ui, sans-serif;
+  --tieu-de: 'Phudu Variable', 'Be Vietnam Pro', sans-serif;
+  /* 7 cỡ chữ */
+  --c1: .875rem; --c2: 1rem; --c3: 1.125rem; --c4: 1.375rem; --c5: clamp(1.625rem, 1.3rem + 1.4vw, 2.25rem);
+  --c6: clamp(2.25rem, 1.55rem + 3vw, 3.75rem); --c7: clamp(2.75rem, 1.5rem + 5.4vw, 5.5rem);
+  --k1: 4px; --k2: 8px; --k3: 12px; --k4: 16px; --k5: 24px; --k6: 32px; --k7: 48px; --k8: 64px; --k9: 96px;
+  --le: clamp(16px, 5vw, 80px); --rong: 1240px;
+  --bo: 6px;
+  --nhanh: 100ms; --vua: 200ms; --cham: 320ms; --em: cubic-bezier(.2, .7, .2, 1);
+}
+[data-kieu='a'] { --nen: #f6e9e5; --nen-2: #fffaf6; --giay: #ffffff; --muc: #2b1a14; --muc-2: #6b5148; --ke: #dcc6be; --nhan: #8c2b42; --tren-nhan: #ffffff; --o: #2b1a14; }
+/* Nền theo màu kem của chính bánh đang xem */
+[data-kieu='a'][data-mau='bento'] { --nen: #f1eadb; --ke: #d6cab2; }
+[data-kieu='a'][data-mau='mango'] { --nen: #fbecc4; --ke: #dfca92; }
+[data-kieu='b'] { --nen: #5a1220; --nen-2: #4a0d19; --giay: #fff4e6; --muc: #fff4e6; --muc-2: #e9c9bd; --ke: #8a3a48; --nhan: #f2c46d; --tren-nhan: #3a0b14; --o: #f2c46d; }
+[data-kieu='c'] { --nen: #ffffff; --nen-2: #f6f3ee; --giay: #ffffff; --muc: #1e1b18; --muc-2: #5f5850; --ke: #ddd6cc; --nhan: #e9a05b; --tren-nhan: #2d1a0c; --o: #1e1b18; }
+/* Tờ phiếu luôn là giấy sáng mực tối, kể cả trên nền đỏ */
+.phieu { --muc: #2b1a14; --muc-2: #6b5148; --ke: #dccbbd; }
+[data-kieu='c'] .phieu { --muc: #1e1b18; --muc-2: #5f5850; --ke: #ddd6cc; }

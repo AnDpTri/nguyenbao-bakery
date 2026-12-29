@@ -1,0 +1,36 @@
+.a-mo[data-phim='true'] { height: 300svh; margin-top: -72px; }
+.a-mo[data-phim='false'] { margin-top: -72px; }
+.a-san { position: sticky; top: 0; height: 100svh; min-height: 560px; overflow: hidden; }
+.a-phim, .a-phim .phim { position: absolute; inset: 0; pointer-events: none; }
+.a-phim[data-an='true'] { visibility: hidden; }
+.a-xoay { position: absolute; transform: translate(-50%, -50%); z-index: 2; }
+/* Lúc chưa chạm: bánh do phim cuộn vẽ, khung xoay chỉ đứng chờ ở đúng chỗ đó */
+.a-xoay-an .xoay-vung img { opacity: 0; }
+.a-xoay .xoay-nut { bottom: -8px; }
+.a-chu { position: absolute; z-index: 3; left: var(--le); right: var(--le); top: 84px; pointer-events: none; }
+.a-chu > * { transition: opacity var(--vua) var(--em); }
+.a-chu a, .a-chu button { pointer-events: auto; }
+.a-chu > [inert] { opacity: 0; }
+.a-tieu { display: grid; gap: var(--k3); }
+.a-tieu > p { max-width: 27em; }
+.a-nut { display: none; }
+.a-phieu { position: absolute; inset: 0 0 auto; }
+.a-phieu .phieu { padding: var(--k3) var(--k4); }
+.a-phieu dl > div { transition: opacity var(--vua) var(--em); }
+.a-phieu dl > div[data-hien='false'] { opacity: 0; }
+.a-ke { margin-top: var(--k3); }
+.a-mau { position: absolute; z-index: 3; left: 0; right: 0; bottom: 76px; display: grid; justify-items: center; transition: opacity var(--vua); }
+.a-mau[data-an='true'] { opacity: 0; pointer-events: none; }
+.a-tinh { padding-top: var(--k5); }
+@media (max-width: 899px) { .a-mau .chon-mau img { display: none; } .a-mau .chon-mau button { min-height: 44px; align-content: center; padding: 0 var(--k3); } .a-xoay .xoay-nut { bottom: 2%; } }
+@media (min-width: 900px) and (min-aspect-ratio: 1/1) {
+  .a-chu { top: 50%; right: auto; width: min(42vw, 620px); transform: translateY(-54%); }
+  .a-tieu { gap: var(--k5); }
+  .a-tieu > p { font-size: var(--c4); line-height: 1.55; }
+  .a-nut { display: flex; align-items: center; gap: var(--k5); }
+  .a-nut a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 500; }
+  .a-phieu { top: 50%; transform: translateY(-50%); width: min(36vw, 480px); }
+  .a-phieu .phieu { padding: var(--k5); }
+  .a-ke { font-size: var(--c4); line-height: 1.5; margin-top: var(--k5); }
+  .a-mau { left: var(--le); right: auto; bottom: var(--k5); justify-items: start; }
+}
