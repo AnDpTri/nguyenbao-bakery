@@ -284,6 +284,9 @@ await no('nhận giới thiệu khi chưa có đơn', create(C, 'referralCredits
 await no('tự giới thiệu mình', create(X, 'referralCredits/nguoila', ref({ referrerCode: 'NBNGUOIL', orderId: (await at({ userId: X })).split('/')[1] })))
 await yes('bạn mới có đơn đầu', create(C, 'referralCredits/khach', ref())); await yes('người giới thiệu xem được', get(A, 'referralCredits/khach')); await no('người ngoài xem ai giới thiệu ai', get(X, 'referralCredits/khach'))
 
+// App hỏi cả danh sách theo mã giới thiệu, luật cho truy vấn khắt khe hơn đọc một bản ghi
+const credits = (uid, code) => call(uid, 'POST', `${ROOT}:runQuery`, { structuredQuery: { from: [{ collectionId: 'referralCredits' }], where: { fieldFilter: { field: { fieldPath: 'referrerCode' }, op: 'EQUAL', value: enc(code) } } } })
+await yes('người giới thiệu xem danh sách lượt của mình', credits(A, 'NBCHUTIE')); await no('xem danh sách lượt của người khác', credits(X, 'NBCHUTIE'))
 await yes('ghi máy nhận thông báo', create(C, 'pushTokens/may1', { uid: C, staff: false, at: now() })); await yes('máy đổi người đăng nhập', update(S, 'pushTokens/may1', { uid: S, staff: true, at: now() }))
 await no('khách nhận thông báo của tiệm', create(C, 'pushTokens/may2', { uid: C, staff: true, at: now() })); await no('nhận thông báo của người khác', create(X, 'pushTokens/may3', { uid: C, staff: false, at: now() }))
 await no('đọc danh sách máy', get(A, 'pushTokens/may1')); await no('gỡ máy của người khác', remove(C, 'pushTokens/may1')); await yes('đăng xuất thì gỡ máy', remove(S, 'pushTokens/may1'))
