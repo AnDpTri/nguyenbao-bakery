@@ -7,11 +7,11 @@ import { Empty, PageHead, Tabs } from '@/components/parts'
 import { Field, Form, Pick, Text, Warn } from '@/components/steps'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import { vnd } from '@/lib/flow'
-import * as P from '@/lib/products'
+import { vnd } from '@shared/flow.ts'
+import * as P from '@shared/products.ts'
 import { draftOf, MADE_HERE } from '@/lib/shop-photos'
 import { useStore } from '@/lib/store'
-import type { Category, Product, ProductPrivate, ProductStatus } from '@/lib/types'
+import type { Category, Product, ProductPrivate, ProductStatus } from '@shared/types.ts'
 
 export type Item = { p: Product; info: ProductPrivate; sold: number; margin: number | null; miss: string[] }
 const SORTS: Record<string, [string, (a: Item, b: Item) => number]> = {

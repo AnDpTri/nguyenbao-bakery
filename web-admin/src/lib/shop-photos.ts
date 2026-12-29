@@ -3,7 +3,7 @@
  * Địa chỉ phải cố định vì được lưu vào món trong Firestore: đừng đổi tên hay xoá file đã đưa lên.
  * Không có ảnh 22 và 28: trên bánh ghi tên kèm ngày sinh của trẻ em, không để ở trang công khai.
  */
-import type { Product } from './types.ts'
+import type { Product } from '../../../web-shared/types.ts'
 
 export const photoUrl = (n: string) => `https://nguyenbao-bakery.web.app/mau-banh/${n}.jpg`
 

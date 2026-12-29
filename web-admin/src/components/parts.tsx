@@ -2,8 +2,8 @@ import { CircleAlert, CircleCheck, CircleDashed, CircleDot, CircleX, Clock, type
 import type { ComponentProps, ReactNode } from 'react'
 import { cn } from 'cn'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { match, statusLabel } from '@/lib/flow'
-import type { Order } from '@/lib/types'
+import { match, statusLabel } from '@shared/flow.ts'
+import type { Order } from '@shared/types.ts'
 
 /** Trạng thái là icon và chữ thường, không nền: cả bảng yên, chỉ việc bất thường mới có màu. */
 export function StatusText({ o, now }: { o: Order; now: number }) {

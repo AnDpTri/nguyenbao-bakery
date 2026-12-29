@@ -4,9 +4,9 @@ import { ChevronRight } from 'lucide-react'
 import { Link } from 'react-router'
 import { OrderPic } from '@/components/cake'
 import { Empty, PageHead, StatusText, Tabs } from '@/components/parts'
-import * as F from '@/lib/flow'
+import * as F from '@shared/flow.ts'
 import { useStore } from '@/lib/store'
-import type { Filter } from '@/lib/types'
+import type { Filter } from '@shared/types.ts'
 
 /** Mở máy lên là trả lời hai câu: ai đang chờ tiệm, và hôm nay phải ra những bánh nào mấy giờ. */
 export function TodayPage() {

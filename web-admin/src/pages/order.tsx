@@ -7,9 +7,9 @@ import { Empty, enterSends, Pair, Section, StatusText, telLink, zaloLink } from 
 import { StepDialog } from '@/components/steps'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
-import * as F from '@/lib/flow'
+import * as F from '@shared/flow.ts'
 import { useStore } from '@/lib/store'
-import type { Ask, LogEntry, Order, Proposal } from '@/lib/types'
+import type { Ask, LogEntry, Order, Proposal } from '@shared/types.ts'
 
 /** Lời đang soạn dở của từng đơn, để sang trang khác rồi quay lại không mất */
 const drafts = new Map<string, string>()

@@ -3,8 +3,8 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { liveBackend } from '../src/lib/live.ts'
-import * as F from '../src/lib/flow.ts'
-import * as P from '../src/lib/products.ts'
+import * as F from '../../web-shared/flow.ts'
+import * as P from '../../web-shared/products.ts'
 import type { Me } from '../src/lib/store.tsx'
 
 const PROJECT = 'demo-nguyenbao', FS = `http://127.0.0.1:8080/v1/projects/${PROJECT}/databases/(default)/documents`, AU = 'http://127.0.0.1:9099/identitytoolkit.googleapis.com/v1'
@@ -56,7 +56,7 @@ const menu: any = await new Promise(r => { const got: any = {}; const stop = web
 assert.deepEqual(menu.products.map((p: any) => [p.id, p.price, p.status]), [['thu-1', 220000, 'SELLING']]); assert.equal(menu.privates['thu-1'].cost, 90000); assert.equal(menu.privates['thu-1'].history.length, 5, 'thêm món, rồi trạng thái + giá vốn, rồi giá bán + giá vốn')
 
 // Trang Cửa hàng và Khách hàng: quản trị làm được hết
-const { DEFAULTS, makeCampaign } = await import('../src/lib/shop.ts'), uid = seen as Me
+const { DEFAULTS, makeCampaign } = await import('../../web-shared/shop.ts'), uid = seen as Me
 await web.saveSettings({ ...DEFAULTS, phone: ' 0911222333 ', bankOwner: 'nguyen bao', shippingFee: 25000 })
 await web.saveCategories([P.toCategory('kem', { label: 'Bánh kem', order: 2, imageKey: 'bow', description: 'mô tả' }), P.toCategory('trong', { label: 'Trống', order: 1 })])
 await assert.rejects(web.deleteCategory('kem'), F.Refuse); await web.deleteCategory('trong')

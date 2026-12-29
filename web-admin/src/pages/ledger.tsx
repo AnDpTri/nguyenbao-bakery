@@ -4,9 +4,9 @@ import { cn } from 'cn'
 import { Link } from 'react-router'
 import { Empty, PageHead, Tabs } from '@/components/parts'
 import { Button } from '@/components/ui/button'
-import * as F from '@/lib/flow'
+import * as F from '@shared/flow.ts'
 import { useStore } from '@/lib/store'
-import type { Row } from '@/lib/types'
+import type { Row } from '@shared/types.ts'
 
 const kind = (r: Row) => r.type === 'REFUND_OUT' ? 'Hoàn tiền' : r.type === 'MONEY_FIX' ? 'Sửa ghi nhầm' : 'Thu tiền'
 const KINDS: [string, (r: Row) => boolean][] = [['Tất cả', () => true], ['Tiền mặt', r => r.method === 'CASH'], ['Chuyển khoản', r => r.method === 'TRANSFER'], ['Hoàn tiền', r => r.type === 'REFUND_OUT']]

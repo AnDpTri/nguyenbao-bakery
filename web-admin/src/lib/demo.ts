@@ -1,7 +1,7 @@
-import * as F from './flow.ts'
-import * as P from './products.ts'
+import * as F from '../../../web-shared/flow.ts'
+import * as P from '../../../web-shared/products.ts'
 import { photoUrl } from './shop-photos.ts'
-import * as Shop from './shop.ts'
+import * as Shop from '../../../web-shared/shop.ts'
 import type { Backend, Data, Me } from './store.tsx'
 
 /** Ảnh mẫu khách gửi trong vài đơn đặt riêng, để thấy đơn thật trông thế nào */

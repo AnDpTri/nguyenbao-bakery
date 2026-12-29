@@ -1,9 +1,9 @@
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { toast } from 'sonner'
-import * as F from './flow.ts'
-import type { Edit } from './products.ts'
-import { DEFAULTS } from './shop.ts'
-import type { Action, Actor, Campaign, Category, Contact, Customer, Order, Product, ProductPrivate, Review, Role, ShopSettings } from './types.ts'
+import * as F from '../../../web-shared/flow.ts'
+import type { Edit } from '../../../web-shared/products.ts'
+import { DEFAULTS } from '../../../web-shared/shop.ts'
+import type { Action, Actor, Campaign, Category, Contact, Customer, Order, Product, ProductPrivate, Review, Role, ShopSettings } from '../../../web-shared/types.ts'
 
 export type Me = Actor & { email: string }
 export type Data = { orders: Order[] | null; contacts: Contact[] | null; products: Product[] | null; privates: Record<string, ProductPrivate>; categories: Category[]; shop: ShopSettings; users: Customer[] | null; campaigns: Campaign[] | null; reviews: Review[] | null; error: string }

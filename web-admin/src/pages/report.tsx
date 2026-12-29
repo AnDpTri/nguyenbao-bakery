@@ -2,8 +2,8 @@ import { useMemo, useState, type ReactNode } from 'react'
 import { cn } from 'cn'
 import { Link } from 'react-router'
 import { Empty, PageHead, Pair, Section, Tabs } from '@/components/parts'
-import * as F from '@/lib/flow'
-import { insight, sales } from '@/lib/shop'
+import * as F from '@shared/flow.ts'
+import { insight, sales } from '@shared/shop.ts'
 import { useStore } from '@/lib/store'
 
 const Row = ({ to, name, sub, value, tone }: { to?: string; name: string; sub?: string; value: ReactNode; tone?: string }) => {

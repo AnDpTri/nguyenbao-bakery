@@ -2,7 +2,7 @@
   "compilerOptions": {
     "target": "ES2023", "lib": ["ES2023", "DOM", "DOM.Iterable"], "module": "ESNext", "moduleResolution": "bundler", "jsx": "react-jsx",
     "strict": true, "noEmit": true, "skipLibCheck": true, "isolatedModules": true, "erasableSyntaxOnly": true, "allowImportingTsExtensions": true, "noUnusedLocals": true,
-    "types": ["vite/client", "node"], "paths": { "@/*": ["./src/*"] }
+    "types": ["vite/client", "node"], "paths": { "@/*": ["./src/*"], "@shared/*": ["../web-shared/*"] }
   },
-  "include": ["src", "tests", "vite.config.ts"]
+  "include": ["src", "tests", "../web-shared", "vite.config.ts"]
 }
