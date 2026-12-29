@@ -30,3 +30,8 @@ nguyenbao-bakery-*.json
 
 # Bản build của trang quản trị web (npm run build trong web-admin)
 firebase/hosting/public/quan-tri/
+
+# Web khách: gói cài và bản build
+web-khach/node_modules/
+web-khach/dist/
+bo-3d/.tho/
