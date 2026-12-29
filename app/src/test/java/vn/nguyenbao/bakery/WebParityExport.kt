@@ -21,7 +21,7 @@ import vn.nguyenbao.bakery.ui.orders.shopOthers
 import vn.nguyenbao.bakery.util.TimeUtil
 
 /**
- * Xuất kết quả của luật đơn trong app để đối chiếu với bản web (web-admin/src/lib/flow.ts).
+ * Xuất kết quả của luật đơn trong app để đối chiếu với bản web (web-shared).
  * Chỉ chạy khi có biến môi trường WEB_PARITY=1:
  *   WEB_PARITY=1 ./gradlew :app:testDebugUnitTest --tests "*WebParityExport" --rerun
  *   cd web-admin && npm test

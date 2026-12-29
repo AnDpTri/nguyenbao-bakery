@@ -1,5 +1,5 @@
 /*
- * Luật món bánh cho trang quản trị web. Chép đúng từ app: ProductAdmin.kt, FirestoreMapping.kt, AdminProductsViewModel.kt, ProductEditViewModel.kt.
+ * Luật món bánh cho bản web, dùng chung cho trang quản trị và web khách. Chép đúng từ app: ProductAdmin.kt, FirestoreMapping.kt, AdminProductsViewModel.kt, ProductEditViewModel.kt.
  * Sửa bên app thì sửa ở đây, rồi chạy `npm test` để đối chiếu.
  */
 import { dayOf, vnd } from './flow.ts'

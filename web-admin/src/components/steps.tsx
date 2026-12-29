@@ -5,9 +5,9 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
-import * as F from '@/lib/flow'
+import * as F from '@shared/flow.ts'
 import { useStore } from '@/lib/store'
-import type { Action, Ask, Method, Order } from '@/lib/types'
+import type { Action, Ask, Method, Order } from '@shared/types.ts'
 
 /* Hộp thoại của từng việc. Mọi bước liên quan tới trạng thái và tiền đều đi qua đây trước khi ghi. Nội dung khớp với OrderForms.kt trong app. */
 

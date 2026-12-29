@@ -1,10 +1,10 @@
 import { useState } from 'react'
 import { cn } from 'cn'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
-import { summary } from '@/lib/flow'
+import { summary } from '@shared/flow.ts'
 import { photoUrl } from '@/lib/shop-photos'
 import { useStore } from '@/lib/store'
-import type { Line, Order, Product } from '@/lib/types'
+import type { Line, Order, Product } from '@shared/types.ts'
 
 const files = import.meta.glob<string>('../assets/cakes/*.webp', { eager: true, import: 'default' })
 const built = (key: string) => key.startsWith('shop_') ? photoUrl(key.slice(5)) : files[`../assets/cakes/${key}.webp`] ?? files['../assets/cakes/bow.webp']

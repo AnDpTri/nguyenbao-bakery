@@ -2,9 +2,9 @@
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import test from 'node:test'
-import * as F from '../src/lib/flow.ts'
-import * as Shop from '../src/lib/shop.ts'
-import * as P from '../src/lib/products.ts'
+import * as F from '../../web-shared/flow.ts'
+import * as Shop from '../../web-shared/shop.ts'
+import * as P from '../../web-shared/products.ts'
 import { draftOf, MADE_HERE } from '../src/lib/shop-photos.ts'
 
 const g: any = JSON.parse(readFileSync(new URL('../../app/build/web-parity.json', import.meta.url), 'utf8'))

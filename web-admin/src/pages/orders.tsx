@@ -6,9 +6,9 @@ import { OrderPic } from '@/components/cake'
 import { Empty, PageHead, StatusText, Tabs } from '@/components/parts'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import * as F from '@/lib/flow'
+import * as F from '@shared/flow.ts'
 import { useStore } from '@/lib/store'
-import type { Filter } from '@/lib/types'
+import type { Filter } from '@shared/types.ts'
 
 const SIZE = 25
 const NEWEST: Filter[] = ['DONE', 'CANCELLED', 'ALL']

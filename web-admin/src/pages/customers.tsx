@@ -8,9 +8,9 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu'
 import { Input } from '@/components/ui/input'
-import * as F from '@/lib/flow'
-import { plain } from '@/lib/products'
-import { customerRows, type CustomerRow } from '@/lib/shop'
+import * as F from '@shared/flow.ts'
+import { plain } from '@shared/products.ts'
+import { customerRows, type CustomerRow } from '@shared/shop.ts'
 import { useStore } from '@/lib/store'
 
 const ROLE = { ADMIN: 'Quản trị', STAFF: 'Nhân viên', CUSTOMER: 'Khách' }

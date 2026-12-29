@@ -7,7 +7,14 @@ import { defineConfig } from 'vite'
 export default defineConfig({
   base: '/quan-tri/',
   plugins: [react(), tailwindcss()],
-  resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
-  server: { port: 5178, strictPort: true },
+  resolve: {
+    alias: {
+      // Luật đơn, giá, cài đặt dùng chung với web khách. Đặt trước '@' cho dễ đọc, hai bí danh không đè nhau.
+      '@shared': fileURLToPath(new URL('../web-shared', import.meta.url)),
+      '@': fileURLToPath(new URL('./src', import.meta.url)),
+    },
+  },
+  // web-shared nằm ngoài web-admin nên phải cho phép, nếu không máy chủ dev từ chối đọc
+  server: { port: 5178, strictPort: true, fs: { allow: ['.', '../web-shared'] } },
   build: { outDir: '../firebase/hosting/public/quan-tri', emptyOutDir: true, chunkSizeWarningLimit: 700 },
 })

@@ -1,9 +1,9 @@
 import { getApp, initializeApp, type FirebaseOptions } from 'firebase/app'
 import { connectAuthEmulator, getAuth, onAuthStateChanged, signInAnonymously, sendPasswordResetEmail, signInWithEmailAndPassword, signOut } from 'firebase/auth'
 import { arrayUnion, collection, connectFirestoreEmulator, deleteDoc, doc, getDoc, getDocsFromServer, getFirestore, limit, onSnapshot, orderBy, query, runTransaction, setDoc, updateDoc, where, writeBatch, type FirestoreError } from 'firebase/firestore'
-import * as F from './flow.ts'
-import * as P from './products.ts'
-import * as Shop from './shop.ts'
+import * as F from '../../../web-shared/flow.ts'
+import * as P from '../../../web-shared/products.ts'
+import * as Shop from '../../../web-shared/shop.ts'
 import type { Backend } from './store.tsx'
 
 /** Bản thật: cùng Firestore và cùng luật bảo vệ với app. Trang web không có quyền gì hơn tài khoản đang đăng nhập. */

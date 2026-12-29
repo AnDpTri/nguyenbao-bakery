@@ -1,5 +1,5 @@
 /*
- * Luật đơn hàng cho trang quản trị web. Chép đúng từ app: domain/model/OrderFlow.kt, Models.kt, Contact.kt, ShopReport.kt, ProductAdmin.kt.
+ * Luật đơn hàng cho bản web, dùng chung cho trang quản trị và web khách. Chép đúng từ app: domain/model/OrderFlow.kt, Models.kt, Contact.kt, ShopReport.kt, ProductAdmin.kt.
  * Sửa bên app thì sửa ở đây, rồi chạy `npm test` để đối chiếu với kết quả do Kotlin xuất ra.
  * Không đụng tới giao diện hay mạng. Đơn ở đây giữ đúng tên trường như trên Firestore.
  */

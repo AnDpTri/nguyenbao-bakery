@@ -7,10 +7,10 @@ import { Quote } from '@/components/steps'
 import { Empty, enterSends, PageHead, telLink, zaloLink } from '@/components/parts'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
-import * as F from '@/lib/flow'
-import { ASK_PRICE, needsTalk } from '@/lib/products'
+import * as F from '@shared/flow.ts'
+import { ASK_PRICE, needsTalk } from '@shared/products.ts'
 import { useStore } from '@/lib/store'
-import type { Contact, Order } from '@/lib/types'
+import type { Contact, Order } from '@shared/types.ts'
 
 const drafts = new Map<string, string>()
 

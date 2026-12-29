@@ -1,5 +1,5 @@
 /*
- * Cài đặt tiệm, voucher theo mã, danh mục, khách hàng và báo cáo cho trang quản trị web.
+ * Cài đặt tiệm, voucher theo mã, danh mục, khách hàng và báo cáo cho bản web.
  * Chép đúng từ app: Shop.kt, AdminShop.kt, CategoriesScreen.kt, ShopReport.kt, SalesInsight.kt. Sửa bên app thì sửa ở đây, rồi chạy `npm test`.
  */
 import * as F from './flow.ts'
