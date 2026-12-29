@@ -227,7 +227,8 @@ class WebParityExport {
                     2 -> attempt(o, shopAction(o, t), me, t)
                     3, 4 -> attempt(o, customerMove(o), me, t + 3 * 86_400_000L)
                     // Khách dừng ở 150 dòng, tiệm ở 200
-                    5 -> o.copy(log = List(any(149, 150, 199, 200)) { o.log.first() }).let { attempt(it, customerMove(it), any(me, boss), t) }
+                    5 -> o.copy(log = List(any(149, 150, 199, 200)) { o.log.first() })
+                        .let { attempt(it, customerMove(it), any(me, boss), t) }
                     else -> attempt(o, customerMove(o), me, t)?.let { x -> o = x }
                 }
             }
@@ -275,7 +276,8 @@ class WebParityExport {
             CartLine(item, p, Pricing.unitPrice(p, item.sizeIndex, item.addonIds))
         }
         val v = Voucher("V", "", "", any(*VoucherKind.entries.toTypedArray()), any(5L, 10L, 50L, 15_000L, 65_000L),
-            any(0L, 30_000L), any(0L, 100_000L)).let { if (it.kind == VoucherKind.PERCENT) it.copy(value = minOf(it.value, 50)) else it }.takeIf { rnd.nextInt(4) > 0 }
+            any(0L, 30_000L), any(0L, 100_000L))
+            .let { if (it.kind == VoucherKind.PERCENT) it.copy(value = minOf(it.value, 50)) else it }.takeIf { rnd.nextInt(4) > 0 }
         val sub = lines.sumOf { it.total }; val asks = lines.any { it.product.needsTalk }
         val ship = Pricing.shipping(sub, delivery, shop); val off = v?.let { Promos.voucherOff(it, sub, ship) } ?: 0
         val bill = if (asks) Bill(0, 0, 0, 0, 0, v) else Bill(sub, ship, 0, 0, off, v)
