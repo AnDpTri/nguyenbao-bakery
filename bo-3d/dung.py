@@ -7,7 +7,7 @@ HERE = os.path.dirname(os.path.abspath(__file__)); WEB = os.path.join(HERE, '..'
 EDGE = next(p for p in (r'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe', r'C:\Program Files\Microsoft\Edge\Application\msedge.exe') if os.path.exists(p))
 RAW = os.path.join(HERE, '.tho')
 # Chất lượng (màu, độ trong). Độ trong phải 100: thấp hơn thì bóng đổ bị bậc.
-Q = {'a-ngang': (70, 100), 'a-doc': (66, 100)}; Q0 = (76, 100)
+Q = {'b-den': (66, 100), 'a-ngang': (70, 100), 'a-doc': (66, 100)}; Q0 = (76, 100)
 done, result, total = threading.Event(), {}, {}
 
 class Save(http.server.BaseHTTPRequestHandler):
@@ -28,7 +28,7 @@ def pack(cake, job):
         im = Image.open(os.path.join(src, x)); r, g, bl, al = im.split()
         # Bóng rất nhạt ở xa thì bỏ hẳn, và gộp mức trong suốt 2 đơn vị một: mắt không thấy mà file nhẹ hơn nhiều
         im.putalpha(al.point(lambda v: 0 if v < 3 else min(255, (v + 1) // 2 * 2)))
-        f = os.path.join(d, x.replace('png', 'webp')); im.save(f, quality=q, alpha_quality=a, method=6); n += 1; b += os.path.getsize(f)
+        f = os.path.join(d, x.replace('png', 'webp')); im.save(f, quality=q, alpha_quality=a, method=4); n += 1; b += os.path.getsize(f)
     if job.startswith('xoay-'):
         im = Image.open(os.path.join(src, '00.png')); im.resize((192, 160), Image.Resampling.LANCZOS).save(os.path.join(OUT, cake, job.replace('xoay-', 'nho-') + '.webp'), quality=80)
     total[job] = [n, b]

@@ -6,7 +6,7 @@ import { loadModel } from '@bo3d/tai.ts'
 const KHO = import.meta.env.VITE_KHO_HINH ?? ''
 const url = (c: CakeId, ban: 'lo' | 'hi') => `${KHO}/mo-hinh/${c}_${ban}.glb`
 /** Số lần chiếu lúc dừng tay, bằng với ảnh dựng sẵn để hai bên giống nhau. */
-const DEP = 90
+const DEP = 60
 
 export class Song {
   private s: Studio

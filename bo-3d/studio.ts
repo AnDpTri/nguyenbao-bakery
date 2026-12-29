@@ -152,10 +152,10 @@ export class Studio {
     for (const m of this.skin) m.emissiveIntensity = s.lamp === -2 ? this.look.glow : 0
     if (s.lamp >= 0) {
       const l = this.look.lamps[s.lamp]
-      L.color.set(l.color); L.intensity = l.power; L.position.set(l.from[0] + (a - .5) * 2 * l.soft, l.from[1] + (b - .5) * 2 * l.soft, l.from[2] + (d - .5) * 2 * l.soft)
+      L.color.set(l.color); L.intensity = l.power; L.shadow.radius = 3; L.position.set(l.from[0] + (a - .5) * 2 * l.soft, l.from[1] + (b - .5) * 2 * l.soft, l.from[2] + (d - .5) * 2 * l.soft)
     } else if (s.lamp === -1) {
       const n = Math.round(1 / s.c), up = Math.sqrt(1 - (k + .5) / n * .8), out = Math.sqrt(1 - up * up), t = 2 * Math.PI * d
-      L.color.set(this.look.dome.color); L.intensity = this.look.dome.power; L.position.set(Math.cos(t) * out * 8, up * 8, Math.sin(t) * out * 8)
+      L.color.set(this.look.dome.color); L.intensity = this.look.dome.power; L.shadow.radius = 9; L.position.set(Math.cos(t) * out * 8, up * 8, Math.sin(t) * out * 8)
     }
     this.floor.opacity = s.shadow
     const [w, h] = this.size, j = total > 4 ? 1 : 0

@@ -13,12 +13,12 @@ export const tenDip = (d: Dip) => DIP.find(x => x[0] === d)![1]
 export type Anh = { so: string; dip: Dip; ten: string; viet?: string; co: [number, number] }
 export const ANH: Anh[] = [
   { so: '32', dip: 'sinh-nhat', ten: 'Bánh vòng nhân vật nhiều màu', viet: 'Chúc mừng sinh nhật 5 con nhái bén', co: [720, 710] },
-  { so: '19', dip: 'sinh-nhat', ten: 'Bánh trái cây nơ dây', viet: 'Chúc mừng sinh nhật Cáo', co: [960, 759] },
   { so: '31', dip: 'sinh-nhat', ten: 'Bánh mèo xanh vẽ nét', viet: 'U là trời... Sinh nhật nữa hả!', co: [684, 662] },
   { so: '39', dip: 'sinh-nhat', ten: 'Bánh mặt heo hồng', viet: 'Hép pi boy đây các anh zai', co: [634, 614] },
   { so: '21', dip: 'sinh-nhat', ten: 'Bánh nhóm thú vẽ nét', viet: 'Chúc mừng sinh nhật Anh Công', co: [670, 576] },
-  { so: '26', dip: 'sinh-nhat', ten: 'Bánh tạo hình lông cam', viet: 'Chúc mừng sinh nhật cục cưng của chị', co: [828, 521] },
   { so: '27', dip: 'sinh-nhat', ten: 'Bánh kỳ lân ngủ', co: [828, 546] },
+  { so: '19', dip: 'sinh-nhat', ten: 'Bánh trái cây nơ dây', viet: 'Chúc mừng sinh nhật Cáo', co: [960, 759] },
+  { so: '26', dip: 'sinh-nhat', ten: 'Bánh tạo hình lông cam', viet: 'Chúc mừng sinh nhật cục cưng của chị', co: [828, 521] },
   { so: '29', dip: 'thoi-noi', ten: 'Bánh bò xanh tạo hình', co: [590, 538] },
   { so: '23', dip: 'ky-niem', ten: 'Bánh cặp đôi tim đỏ', viet: 'Kỉ niệm 10 năm yêu nhau', co: [932, 787] },
   { so: '38', dip: 'co-va-me', ten: 'Bánh hoa hồng cam và bướm', viet: 'Con chúc cô 20.11 vui vẻ', co: [720, 692] },

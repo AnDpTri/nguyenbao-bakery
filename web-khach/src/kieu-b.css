@@ -2,6 +2,7 @@
 .b-mo[data-phim='true'] { height: 260svh; }
 .b-san { position: sticky; top: 0; height: 100svh; min-height: 600px; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; justify-items: center; text-align: center; padding: 84px var(--le) 84px; }
 .b-san h1 { max-width: 11em; }
+@media (min-width: 900px) { .b-san h1 { max-width: none; } }
 .b-banh { position: relative; height: 100%; aspect-ratio: 6 / 5; max-width: calc(100vw + 40px); min-height: 0; }
 .b-phim { position: absolute; inset: 0; }
 .b-phim .phim { object-fit: contain; }
