@@ -99,7 +99,7 @@ export class Studio {
       for (const m of (Array.isArray(o.material) ? o.material : [o.material]) as T.MeshStandardMaterial[]) {
         m.clippingPlanes = [clip]; m.clipShadows = true; m.side = T.DoubleSide
         // Mô hình dựng từ ảnh chụp nên màu hơi tối, nâng lên để kem trắng ra trắng
-        m.color.setScalar(1.26); m.emissive.set('#fff0e6'); m.emissiveMap = m.map; m.normalScale?.setScalar(.65)
+        m.color.setScalar(1.06); m.emissive.set('#fff0e6'); m.emissiveMap = m.map; m.normalScale?.setScalar(.65)
         if (m.map) m.map.anisotropy = 8
         this.skin.push(m)
       }
@@ -154,7 +154,7 @@ export class Studio {
       const l = this.look.lamps[s.lamp]
       L.color.set(l.color); L.intensity = l.power; L.shadow.radius = 3; L.position.set(l.from[0] + (a - .5) * 2 * l.soft, l.from[1] + (b - .5) * 2 * l.soft, l.from[2] + (d - .5) * 2 * l.soft)
     } else if (s.lamp === -1) {
-      const n = Math.round(1 / s.c), up = Math.sqrt(1 - (k + .5) / n * .8), out = Math.sqrt(1 - up * up), t = 2 * Math.PI * d
+      const n = Math.round(1 / s.c), up = Math.sqrt(1 - (k + .5) / n * .6), out = Math.sqrt(1 - up * up), t = 2 * Math.PI * d
       L.color.set(this.look.dome.color); L.intensity = this.look.dome.power; L.shadow.radius = 9; L.position.set(Math.cos(t) * out * 8, up * 8, Math.sin(t) * out * 8)
     }
     this.floor.opacity = s.shadow

@@ -59,7 +59,7 @@ export function AnhTheoDip({ dip, uuTien }: { dip: Dip; uuTien?: boolean }) {
   const ds = ANH.filter(a => a.dip === dip)
   if (!ds.length) return <div className="trong"><p className="trong-to">Tiệm chưa có ảnh bánh {tenDip(dip).toLowerCase()} để đưa lên đây.</p><p>Bạn kể về người được mừng, tiệm cùng bạn chọn mẫu. <button className="nut-chu" onClick={() => moHop()}>Liên hệ</button></p></div>
   return <ul className="luoi" data-so={Math.min(ds.length, 7)}>
-    {ds.map((a, i) => <li key={a.so}><figure><Hinh a={a} uuTien={uuTien && i < 3} sizes={i === 0 ? '(min-width: 900px) 48vw, 100vw' : '(min-width: 900px) 25vw, 50vw'} />
+    {ds.map((a, i) => <li key={a.so}><figure><Hinh a={a} uuTien={uuTien && i === 0} sizes={i === 0 ? '(min-width: 900px) 48vw, 100vw' : '(min-width: 900px) 25vw, 50vw'} />
       <figcaption>{a.viet ? <q>{a.viet}</q> : a.ten}</figcaption></figure></li>)}
   </ul>
 }

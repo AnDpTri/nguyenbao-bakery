@@ -16,7 +16,7 @@ const coWebgl = () => { try { return !!document.createElement('canvas').getConte
  * Chỉ bắt đầu tải khi khách chạm hoặc kéo ngang; vuốt dọc qua bánh vẫn là cuộn trang.
  */
 export function BanhXoay({ cake, look, ten, uuTien, className, style, onMo }: { cake: CakeId; look: LookId; ten: string; uuTien?: boolean; className?: string; style?: CSSProperties; onMo?: (mo: boolean) => void }) {
-  const [tang, setTang] = useState<'anh' | 'nap' | 'khung' | 'song'>('anh'), [cho3d, setCho3d] = useState(false)
+  const [tang, setTang] = useState<'anh' | 'nap' | 'khung' | 'song'>('anh'), [cho3d, setCho3d] = useState(false), [loi, setLoi] = useState('')
   const vung = useRef<HTMLDivElement>(null), anh2d = useRef<HTMLCanvasElement>(null), gl = useRef<HTMLCanvasElement>(null)
   const song = useRef<Song | null>(null), hinh = useRef<(HTMLImageElement | undefined)[]>([]), mo = useRef(false)
   const goc = useRef(0), phong = useRef(1), troi = useRef(0), tay = useRef(new Map<number, { x: number; y: number }>()), vet = useRef({ x: 0, luc: 0, v: 0, keo: false, xa: 0 })
@@ -40,13 +40,15 @@ export function BanhXoay({ cake, look, ten, uuTien, className, style, onMo }: { 
 
   const batDau = useCallback(async () => {
     if (mo.current) return
-    mo.current = true; dangMo?.(); dangMo = dong; setTang('nap'); onMo?.(true); vung.current?.focus({ preventScroll: true })
+    mo.current = true; dangMo?.(); dangMo = dong; setLoi(''); setTang('nap'); onMo?.(true); vung.current?.focus({ preventScroll: true })
     const nap = (i: number) => { const im = new Image(); im.src = khung(cake, look, i); return im.decode().then(() => { if (mo.current) { hinh.current[i] = im; ve() } }).catch(() => {}) }
     void nap(0).then(async () => {
       if (!mo.current) return
       setTang(t => t === 'nap' ? 'khung' : t); ve()
       const cho = Array.from({ length: SPIN_FRAMES - 1 }, (_, i) => i + 1).sort((a, b) => (a % 4 ? 1 : 0) - (b % 4 ? 1 : 0) || a - b)
       await Promise.all(Array.from({ length: 4 }, async () => { for (let i = cho.shift(); mo.current && i !== undefined; i = cho.shift()) await nap(i) }))
+      // Không tải nổi khung nào là mất mạng: trả về ảnh đang có và nói rõ, không để khách kéo mà bánh đứng im
+      if (mo.current && !song.current && hinh.current.filter(Boolean).length < 3) { dong(); setLoi('Mất mạng nên chưa xoay được. Bạn thử lại nhé.') }
     })
     if (tietKiem() || !coWebgl()) return
     setCho3d(true)
@@ -117,12 +119,13 @@ export function BanhXoay({ cake, look, ten, uuTien, className, style, onMo }: { 
       {dangXem && <><canvas ref={anh2d} className="xoay-khung" width={RONG} height={CAO} aria-hidden /><canvas ref={gl} className="xoay-song" aria-hidden /></>}
     </div>
     <div className="xoay-nut">
-      {!dangXem ? <button className="nut-tron-chu" onClick={() => void batDau()}><Icon ten="xoay" /> Xoay bánh</button> : <>
+      {!dangXem ? <button className="nut-tron-chu" onClick={() => void batDau()}><Icon ten="xoay" /> {loi ? 'Thử lại' : 'Xoay bánh'}</button> : <>
         <button className="nut-tron" aria-label="Thu nhỏ" onClick={() => zoom(phong.current - .15)}><Icon ten="tru" /></button>
         <button className="nut-tron" aria-label="Phóng to" onClick={() => zoom(phong.current + .15)}><Icon ten="cong" /></button>
         <button className="nut-tron" aria-label="Đặt lại góc nhìn" onClick={datLai}><Icon ten="lai" /></button>
         <button className="nut-tron" aria-label="Đóng xoay bánh" onClick={dong}><Icon ten="dong" /></button>
         <span className="xoay-loi" role="status">{cho3d ? 'Kéo ngang để xoay, hình nét đang tải' : 'Kéo ngang để xoay'}</span></>}
+      {loi && <span className="xoay-loi" role="alert">{loi}</span>}
     </div>
   </div>
 }

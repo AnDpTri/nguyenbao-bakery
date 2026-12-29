@@ -16,7 +16,7 @@
 }
 .nho { font-size: var(--c1); color: var(--muc-2); }
 
-.nut { display: inline-flex; align-items: center; justify-content: center; gap: var(--k2); min-height: 52px; padding: 0 var(--k6); border-radius: var(--bo); border: 0;
+.nut { display: inline-flex; align-items: center; justify-content: center; gap: var(--k2); min-height: 52px; padding: 0 var(--k6); border-radius: var(--bo); border: 2px solid var(--vien-nut, var(--nhan));
   background: var(--nhan); color: var(--tren-nhan); font: 600 var(--c3)/1.2 var(--chu); text-decoration: none; cursor: pointer; transition: transform var(--nhanh); }
 .nut:active { transform: translateY(1px); }
 .nut:hover { filter: brightness(1.06); }
@@ -48,7 +48,7 @@
 @media (min-width: 900px) { .day { display: none; } }
 
 .chon-dip { display: flex; gap: 0 var(--k5); overflow-x: auto; scrollbar-width: none; margin: 0 calc(-1 * var(--le)) var(--k5); padding: 0 var(--le); border-bottom: 1px solid var(--ke); }
-.chon-dip button { flex: none; min-height: 48px; padding: 0; border: 0; background: none; color: var(--muc-2); font: 500 var(--c3)/1.2 var(--chu); cursor: pointer; border-bottom: 3px solid transparent; }
+.chon-dip button { flex: none; min-width: 44px; min-height: 48px; padding: 0; border: 0; background: none; color: var(--muc-2); font: 500 var(--c3)/1.2 var(--chu); cursor: pointer; border-bottom: 3px solid transparent; }
 .chon-dip button:hover { color: var(--muc); }
 .chon-dip button[aria-pressed='true'] { color: var(--muc); border-color: var(--muc); }
 .chon-dip button:focus-visible { outline-offset: -3px; }
@@ -128,7 +128,7 @@
 
 .chan { display: grid; gap: var(--k5); max-width: calc(var(--rong) + 2 * var(--le)); margin: var(--k9) auto 0; padding: var(--k7) var(--le); border-top: 1px solid var(--ke); }
 .chan > div { display: grid; gap: var(--k3); }
-.chan > div a { font-size: var(--c5); font-weight: 600; }
+.chan > div a { display: inline-flex; align-items: center; min-height: 44px; font-size: var(--c5); font-weight: 600; }
 .chan .nho a { display: inline-flex; align-items: center; min-height: 44px; }
 .chan img { width: 128px; height: 128px; border-radius: 50%; }
 @media (min-width: 900px) { .chan { grid-template-columns: 1fr auto; } .chan img { width: 160px; height: 160px; } }

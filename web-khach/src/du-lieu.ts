@@ -37,7 +37,7 @@ export const CAU = ['32', '31', '23', '38'].map(so => ANH.find(a => a.so === so)
 export type Mau = { id: CakeId; ten: string; ngan: string; chiTiet: { o: string; dien: string; ke: string }[] }
 export const MAU: Mau[] = [
   { id: 'bow', ten: 'Bánh kem nơ hồng', ngan: 'Nơ hồng', chiTiet: [
-    { o: 'Nơ', dien: 'Bắt bằng kem hồng', ke: 'Từng vòng nơ là một đường kem, ăn được cả.' },
+    { o: 'Nơ', dien: 'Bắt bằng kem hồng', ke: 'Nơ bắt bằng kem nên ăn được cả.' },
     { o: 'Viền', dien: 'Múi kem quanh mặt bánh', ke: 'Các múi kem xếp sát nhau, giữ khoảng giữa cho cây nến.' },
     { o: 'Nến', dien: 'Một cây ở giữa', ke: 'Một cây thôi, đủ để nhắm mắt ước.' }] },
   { id: 'bento', ten: 'Bánh bento nơ hồng', ngan: 'Bento', chiTiet: [

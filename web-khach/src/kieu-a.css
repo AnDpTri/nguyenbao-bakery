@@ -22,7 +22,16 @@
 .a-mau { position: absolute; z-index: 3; left: 0; right: 0; bottom: 76px; display: grid; justify-items: center; transition: opacity var(--vua); }
 .a-mau[data-an='true'] { opacity: 0; pointer-events: none; }
 .a-tinh { padding-top: var(--k5); }
-@media (max-width: 899px) { .a-mau .chon-mau img { display: none; } .a-mau .chon-mau button { min-height: 44px; align-content: center; padding: 0 var(--k3); } .a-xoay .xoay-nut { bottom: 2%; } }
+@media (max-width: 899px), (max-aspect-ratio: 1/1) {
+  .a-mau { bottom: 72px; }
+  .a-mau .chon-mau img { display: none; }
+  .a-mau .chon-mau button { min-height: 44px; align-content: center; padding: 0 var(--k3); }
+  .a-xoay .xoay-nut { bottom: -4px; }
+  /* Phiếu dài ra theo từng chi tiết, để luôn nằm trên chiếc bánh */
+  .a-phieu dl > div[data-hien='false'] { display: none; }
+  .a-ke { margin-top: var(--k2); }
+}
+@media (min-width: 600px) and (max-aspect-ratio: 1/1) { .a-xoay .xoay-nut { bottom: 13%; } }
 @media (min-width: 900px) and (min-aspect-ratio: 1/1) {
   .a-chu { top: 50%; right: auto; width: min(42vw, 620px); transform: translateY(-54%); }
   .a-tieu { gap: var(--k5); }

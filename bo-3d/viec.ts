@@ -12,10 +12,10 @@ export const PATH_WIDE: View[] = [
   { yaw: -70, pitch: 9, dist: 6, zoom: 1.3, at: [0, 1.22, 0], shift: [.24, 0] },
 ]
 export const PATH_TALL: View[] = [
-  { yaw: 0, pitch: PITCH, dist: FAR, zoom: .93, at: AT, shift: [0, -.15] },
-  { yaw: -22, pitch: 8, dist: 5, zoom: .86, at: [0, .66, 0], shift: [0, -.16] },
-  { yaw: -48, pitch: 36, dist: 5, zoom: .82, at: [0, 1.12, 0], shift: [0, -.15] },
-  { yaw: -70, pitch: 9, dist: 6, zoom: .86, at: [0, 1.3, 0], shift: [0, -.15] },
+  { yaw: 0, pitch: PITCH, dist: FAR, zoom: .73, at: AT, shift: [0, -.05] },
+  { yaw: -22, pitch: 8, dist: 5, zoom: .68, at: [0, .7, 0], shift: [0, -.13] },
+  { yaw: -48, pitch: 36, dist: 5, zoom: .64, at: [0, 1.1, 0], shift: [0, -.15] },
+  { yaw: -70, pitch: 9, dist: 6, zoom: .72, at: [0, 1.22, 0], shift: [0, -.21] },
 ]
 const PX = 240, box = { w: BOX[0] * PX, h: BOX[1] * PX }
 const turn = (look: LookId): Job => ({ ...box, n: SPIN_FRAMES, samples: 60, look, loop: true, view: (t, c) => spin(c, t * 360) })

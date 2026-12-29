@@ -19,8 +19,8 @@ export type Lamp = { from: Vec; soft: number; color: string; power: number; shad
 export type Look = { lamps: Lamp[]; dome: { color: string; power: number; shadow: number }; env: number; glow: number; plate: string }
 
 const DAY: Look = {
-  lamps: [{ from: [-4.4, 4.6, 3.2], soft: 1.5, color: '#fff3e4', power: 2.3, shadow: .2, share: .36 }],
-  dome: { color: '#ffffff', power: 4.2, shadow: .4 }, env: .45, glow: .3, plate: '#ffffff',
+  lamps: [{ from: [-4.4, 4.6, 3.2], soft: 1.5, color: '#fff3e4', power: 2.9, shadow: .2, share: .36 }],
+  dome: { color: '#ffffff', power: 3.5, shadow: .4 }, env: .42, glow: .2, plate: '#ffffff',
 }
 /** Đêm: đèn viền phía sau có từ đầu, đèn chính lên dần theo t = 0..1. */
 export const night = (t: number): Look => ({

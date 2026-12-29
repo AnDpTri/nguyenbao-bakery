@@ -48,7 +48,8 @@ try {
     await t.send('Network.emulateNetworkConditions', { offline: false, latency: 150, downloadThroughput: 1.6e6 / 8, uploadThroughput: 750e3 / 8 }); await t.send('Emulation.setCPUThrottlingRate', { rate: 4 })
     await t.send('Page.addScriptToEvaluateOnNewDocument', { source: LCP }); await t.send('Page.navigate', { url: URL0 + '?kieu=' + kieu })
     for (let i = 0; i < 80 && !dung; i++) await wait(150)
-    await wait(500)
+    // Trang dựng bằng JavaScript nên ảnh chính tới sau sự kiện load: chờ LCP đứng yên 2 giây
+    for (let cu = -1, yen = 0, i = 0; i < 60 && yen < 8; i++) { await wait(250); const x = await t.js('window.__lcp'); yen = x > 0 && x === cu ? yen + 1 : 0; cu = x }
     const dau = [...req.values()].filter(r => !/\/banh\/bow\/(a|b)-.*\/(?!00)\d+\.webp/.test(r.url)), lcp = Math.round(await t.js('window.__lcp')), cls = +(await t.js('window.__cls')).toFixed(3)
     const kb = Math.round(dau.reduce((s, r) => s + r.b, 0) / 1024)
     await t.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 }); await t.send('Emulation.setCPUThrottlingRate', { rate: 1 })
@@ -58,7 +59,8 @@ try {
     const soi = await t.js(SOI), cao = await t.js('document.documentElement.scrollHeight')
     for (let y = 0; y < cao; y += h * .7) { await t.js(`scrollTo(0,${y})`); await wait(130) }
     if (kieu !== 'c') for (const [ten, k] of kieu === 'a' ? [['cuon-1', .667], ['cuon-2', 1.333], ['cuon-3', 1.99]] : [['cuon-1', .7], ['cuon-2', 1.59]]) { await t.js(`scrollTo(0,innerHeight*${k})`); await wait(700); await chup(ten) }
-    await t.js('scrollTo(0,0)'); await wait(400); await chup('ca-trang', true)
+    // Đoạn cuộn theo bánh cao nhiều màn hình, thu lại một màn để ảnh cả trang không có khoảng trống
+    await t.js("scrollTo(0,0);document.head.insertAdjacentHTML('beforeend','<style>.a-mo,.b-mo{height:'+innerHeight+'px!important}</style>')"); await wait(400); await chup('ca-trang', true)
     const urls = [...req.values()]
     kq[`${kieu}-${w}`] = { manDauKB: kb, lcp, cls, phimKB: Math.round(urls.filter(r => /\/banh\/bow\/(a|b)-/.test(r.url)).reduce((s, r) => s + r.b, 0) / 1024), glbHay3js: urls.filter(r => /\.glb|\/song-/.test(r.url)).length, ...soi }
     await t.dong()

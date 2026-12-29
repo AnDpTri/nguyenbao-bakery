@@ -1,13 +1,14 @@
 """Dựng ảnh bánh. Ví dụ: python bo-3d/dung.py bow a-ngang a-doc   |   python bo-3d/dung.py --do bow
 Mở trang dung.html bằng Edge ẩn, giữ khung thô ở bo-3d/.tho/ rồi nén WebP vào web-khach/public/banh/. Chỉ nén lại: python bo-3d/dung.py --nen bow a-ngang."""
 import http.server, json, os, shutil, subprocess, sys, tempfile, threading, time, urllib.parse, urllib.request
+import numpy as np
 from PIL import Image
 
 HERE = os.path.dirname(os.path.abspath(__file__)); WEB = os.path.join(HERE, '..', 'web-khach'); OUT = os.path.join(WEB, 'public', 'banh')
 EDGE = next(p for p in (r'C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe', r'C:\Program Files\Microsoft\Edge\Application\msedge.exe') if os.path.exists(p))
 RAW = os.path.join(HERE, '.tho')
 # Chất lượng (màu, độ trong). Độ trong phải 100: thấp hơn thì bóng đổ bị bậc.
-Q = {'b-den': (66, 100), 'a-ngang': (70, 100), 'a-doc': (66, 100)}; Q0 = (76, 100)
+Q = {'b-den': (66, 100), 'a-ngang': (70, 100), 'a-doc': (56, 80)}; Q0 = (76, 100)
 done, result, total = threading.Event(), {}, {}
 
 class Save(http.server.BaseHTTPRequestHandler):
@@ -22,12 +23,25 @@ class Save(http.server.BaseHTTPRequestHandler):
         im = Image.frombytes('RGBA', (int(q['w'][0]), int(q['h'][0])), body).transpose(Image.Transpose.FLIP_TOP_BOTTOM)
         d = os.path.join(RAW, cake, job); os.makedirs(d, exist_ok=True); im.save(os.path.join(d, f'{int(i):02d}.png'), compress_level=1); self.reply()
 
+def box(x, r):
+    for ax in (0, 1):
+        c = np.cumsum(np.pad(x, [(r + 1, r) if i == ax else (0, 0) for i in (0, 1)], mode='edge'), axis=ax, dtype=np.float64); n = c.shape[ax]
+        x = ((np.take(c, range(2 * r + 1, n), ax) - np.take(c, range(0, n - 2 * r - 1), ax)) / (2 * r + 1)).astype(np.float32)
+    return x
+
+def soften(im):
+    """Phần bóng rất nhạt ở xa hay bị gợn: làm nhoè riêng phần đó, giữ nguyên bánh và bóng đậm sát chân bánh."""
+    p = np.asarray(im).astype(np.float32); al = p[..., 3]; shade = (p[..., :3].sum(2) < 4) & (al < 250); m = shade.astype(np.float32)
+    blur = lambda x: box(box(x, im.height // 40), im.height // 40)
+    soft = blur(al * m) / np.maximum(blur(m), .05); k = np.clip((46 - al) / 30, 0, 1) * m
+    out = al * (1 - k) + soft * k; out = np.where(out < 1.2, 0, out)
+    return Image.fromarray(np.clip(out + .5, 0, 255).astype(np.uint8))
+
 def pack(cake, job):
     src, d = os.path.join(RAW, cake, job), os.path.join(OUT, cake, job); shutil.rmtree(d, ignore_errors=True); os.makedirs(d); n = b = 0; q, a = Q.get(job, Q0)
     for x in sorted(os.listdir(src)):
         im = Image.open(os.path.join(src, x)); r, g, bl, al = im.split()
-        # Bóng rất nhạt ở xa thì bỏ hẳn, và gộp mức trong suốt 2 đơn vị một: mắt không thấy mà file nhẹ hơn nhiều
-        im.putalpha(al.point(lambda v: 0 if v < 3 else min(255, (v + 1) // 2 * 2)))
+        im.putalpha(soften(im))
         f = os.path.join(d, x.replace('png', 'webp')); im.save(f, quality=q, alpha_quality=a, method=4); n += 1; b += os.path.getsize(f)
     if job.startswith('xoay-'):
         im = Image.open(os.path.join(src, '00.png')); im.resize((192, 160), Image.Resampling.LANCZOS).save(os.path.join(OUT, cake, job.replace('xoay-', 'nho-') + '.webp'), quality=80)

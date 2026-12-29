@@ -15,7 +15,7 @@
 [data-kieu='a'][data-mau='bento'] { --nen: #f1eadb; --ke: #d6cab2; }
 [data-kieu='a'][data-mau='mango'] { --nen: #fbecc4; --ke: #dfca92; }
 [data-kieu='b'] { --nen: #5a1220; --nen-2: #4a0d19; --giay: #fff4e6; --muc: #fff4e6; --muc-2: #e9c9bd; --ke: #8a3a48; --nhan: #f2c46d; --tren-nhan: #3a0b14; --o: #f2c46d; }
-[data-kieu='c'] { --nen: #ffffff; --nen-2: #f6f3ee; --giay: #ffffff; --muc: #1e1b18; --muc-2: #5f5850; --ke: #ddd6cc; --nhan: #e9a05b; --tren-nhan: #2d1a0c; --o: #1e1b18; }
+[data-kieu='c'] { --nen: #ffffff; --nen-2: #f6f3ee; --giay: #ffffff; --muc: #1e1b18; --muc-2: #5f5850; --ke: #ddd6cc; --nhan: #e9a05b; --vien-nut: #a8683c; --tren-nhan: #2d1a0c; --o: #1e1b18; }
 /* Tờ phiếu luôn là giấy sáng mực tối, kể cả trên nền đỏ */
 .phieu { --muc: #2b1a14; --muc-2: #6b5148; --ke: #dccbbd; }
 [data-kieu='c'] .phieu { --muc: #1e1b18; --muc-2: #5f5850; --ke: #ddd6cc; }

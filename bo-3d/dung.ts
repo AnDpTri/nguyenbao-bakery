@@ -25,7 +25,7 @@ function measure(o: T.Object3D) {
 }
 
 async function main() {
-  const model = await loadModel(`/mo-hinh/${cake}_${q.get('ban') ?? 'hi'}.glb`); model.updateMatrixWorld(true)
+  const model = await loadModel(`/mo-hinh/${cake}_${q.get('ban') ?? 'goc'}.glb`); model.updateMatrixWorld(true)
   if (q.has('do')) return say(measure(model))
   const s = new Studio(canvas); s.put(model, CAKES[cake])
   if (q.has('thu')) {
