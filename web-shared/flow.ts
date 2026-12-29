@@ -323,7 +323,8 @@ export function apply(o: Order, a: Action, by: Actor, now: number): Order {
       if (a.no !== p.no) no('Tiệm vừa sửa đề nghị. Bạn xem lại rồi hãy đồng ý.')
       if (!canPropose(o)) no(`Đơn ${o.id} đang ở bước “${STATUS[o.status]}” nên không đổi phiếu được nữa.`)
       const next = { deal: p.deal, receiveAt: p.receiveAt, address: p.address, quoteItems: p.items, subtotal: p.subtotal,
-        shippingFee: p.shippingFee, total: p.total, quoteNote: p.note, quoteNo: p.no, proposal: null, refundDue: Math.max(0, o.received - p.total) }
+        shippingFee: p.shippingFee, total: p.total, quoteNote: p.note, quoteNo: p.no, proposal: null,
+        refundDue: Math.max(0, o.received - p.total) }
       // Chưa bắt đầu làm thì tổng mới có thể khiến cọc thiếu hoặc vừa đủ; đang làm rồi thì giữ nguyên bước
       const early = o.status === 'AWAITING_DEPOSIT' || o.status === 'CONFIRMED'
       const status = !early ? o.status : depositMissing({ ...o, ...next }) > 0 ? 'AWAITING_DEPOSIT' : 'CONFIRMED'
@@ -443,6 +444,25 @@ export function sendContact(c: Contact | null, by: Actor, text: string, now: num
   if (c.messages.length >= 300) no('Cuộc trò chuyện đã quá dài. Bạn gọi điện để nói tiếp giúp tiệm nhé.')
   return { ...c, open: true, messages: [...c.messages, { at: now, side: 'shop', uid: by.uid, name: by.name, text: said, invite: false, product: '', order }] }
 }
+/** Người đang nhắn, lấy từ hồ sơ users/{uid} */
+export type Asker = { uid: string; name: string; phone: string; blocked?: boolean }
+/**
+ * Khách nhắn người của tiệm. Chưa có cuộc nào thì mở cuộc mới, đã khép thì mở lại và nối tiếp.
+ * aiPart là đoạn hỏi trợ lý khách đồng ý gửi kèm: chỉ nhận lúc mở cuộc, đang nói chuyện thì giữ đoạn cũ.
+ */
+export function askShop(c: Contact | null, by: Asker, customerUid: string, text: string, now: number,
+  { aiPart = '', product = '' }: { aiPart?: string; product?: string } = {}): Contact {
+  const said = text.trim().slice(0, TEXT_MAX)
+  if (!said) no('Bạn chưa nhập lời nhắn.')
+  if (by.uid !== customerUid) no('Cuộc trò chuyện này không thuộc tài khoản của bạn.')
+  if (by.blocked) no('Tài khoản đang tạm khoá, bạn gọi tiệm để được hỗ trợ.')
+  if (c && c.messages.length >= 300) no('Cuộc trò chuyện đã quá dài. Bạn gọi điện để nói tiếp giúp tiệm nhé.')
+  return { uid: c?.uid ?? by.uid, name: by.name, phone: by.phone, open: true, aiPart: c?.open ? c.aiPart : aiPart.slice(0, 6_000),
+    messages: [...c?.messages ?? [], { at: now, side: 'customer', uid: by.uid, name: by.name, text: said, invite: false,
+      product: product.slice(0, 80), order: '' }] }
+}
+/** Phần ghi xuống contacts/{uid}. Luật Firestore đòi updatedAt bằng đúng giờ của lời nhắn cuối. */
+export const contactDoc = ({ uid: _, ...c }: Contact): Doc => ({ ...c, updatedAt: c.messages.at(-1)?.at ?? 0 })
 /** Mẫu khách hỏi gần nhất trong cuộc nhắn */
 export const askedCake = (c: Contact, menu: Product[]) => { const m = c.messages.findLast(m => m.product); return m && menu.find(p => p.id === m.product) }
 /** Đơn tiệm lập ngay từ cuộc nhắn (Contact.kt): khách không phải điền lại phiếu, nhưng vẫn phải tự đồng ý phiếu chốt. */
