@@ -52,9 +52,15 @@ android {
     buildTypes {
         getByName("debug") {
             if (sharedDebugKey.exists()) signingConfig = signingConfigs.getByName("sharedDebug")
+            // Đăng nhập một chạm khi chạy bản thật trên máy mình: thêm -Pquick lúc build, tài khoản lấy từ local.properties
+            // (quick.admin=email|mật khẩu, quick.customer=email|mật khẩu). APK build kiểu này chứa mật khẩu, KHÔNG gửi cho ai.
+            fun quick(who: String) = if (project.hasProperty("quick")) localProps.getProperty("quick.$who").orEmpty().replace("\\", "\\\\").replace("\"", "\\\"") else ""
+            buildConfigField("String", "QUICK_ADMIN", "\"" + quick("admin") + "\"")
+            buildConfigField("String", "QUICK_CUSTOMER", "\"" + quick("customer") + "\"")
             buildConfigField("String", "APPCHECK_DEBUG_TOKEN", "\"" + (localProps.getProperty("appcheck.debugToken") ?: "") + "\"")
         }
         release {
+            buildConfigField("String", "QUICK_ADMIN", "\"\""); buildConfigField("String", "QUICK_CUSTOMER", "\"\"")
             // Thu gọn và làm rối mã (R8): APK nhỏ hơn, khó dịch ngược hơn
             isMinifyEnabled = true
             isShrinkResources = true
@@ -99,6 +105,7 @@ dependencies {
     implementation("com.google.zxing:core:3.5.3")
     implementation("androidx.work:work-runtime-ktx:2.9.1")
     implementation("com.google.firebase:firebase-firestore")
+    implementation("com.google.firebase:firebase-messaging") // đánh thức app để báo ngay khi app đã tắt
     implementation("com.google.firebase:firebase-storage")
     implementation("com.google.firebase:firebase-functions")
     implementation("com.google.firebase:firebase-ai")

@@ -1,5 +1,8 @@
 package vn.nguyenbao.bakery
 
+import vn.nguyenbao.bakery.domain.model.Side
+import vn.nguyenbao.bakery.domain.model.LogType
+import vn.nguyenbao.bakery.domain.model.LogEntry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -35,5 +38,24 @@ class OrderNoticesTest {
     @Test fun staffNewOrderWhenNothingBefore() {
         val n = OrderNotices.diff(emptyMap(), listOf(o("DH9", OrderStatus.WAITING)), forStaff = true)
         assertEquals(listOf("new-DH9"), n.map { it.key })
+    }
+
+    private fun said(side: Side, type: LogType, text: String = "", amount: Long = 0) = LogEntry(1, type, side, "x", "X", text, amount)
+
+    @Test fun newLogLineFromOtherSideIsAnnouncedOnce() {
+        val a = o("DH1", OrderStatus.CONFIRMED)
+        val b = a.copy(log = listOf(said(Side.SHOP, LogType.MONEY_IN, amount = 90_000)), received = 90_000)
+        val prev = mapOf("DH1" to OrderNotices.mark(a))
+        assertEquals(listOf("log-DH1-1"), OrderNotices.diff(prev, listOf(b), forStaff = false).map { it.key })
+        assertTrue(OrderNotices.diff(prev, listOf(b), forStaff = true).isEmpty())                       // tiệm không báo cho chính mình
+        assertTrue(OrderNotices.diff(mapOf("DH1" to OrderNotices.mark(b)), listOf(b), forStaff = false).isEmpty())
+    }
+
+    @Test fun staffHearsTransferAndAcceptedQuote() {
+        val q = o("YC1", OrderStatus.QUOTED)
+        assertEquals("accepted-YC1", OrderNotices.diff(mapOf("YC1" to OrderNotices.mark(q)), listOf(q.copy(status = OrderStatus.AWAITING_DEPOSIT)), forStaff = true).single().key)
+        val d = o("DH2", OrderStatus.AWAITING_DEPOSIT)
+        val n = OrderNotices.diff(mapOf("DH2" to OrderNotices.mark(d)), listOf(d.copy(log = listOf(said(Side.CUSTOMER, LogType.TRANSFER_REPORTED, amount = 90_000)))), forStaff = true)
+        assertTrue(n.single().title.contains("90.000"))
     }
 }

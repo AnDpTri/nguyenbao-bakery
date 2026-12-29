@@ -19,9 +19,10 @@ object VietQr {
     }
 
     /** Nội dung chuyển khoản: bỏ dấu và ký tự lạ để mọi ngân hàng nhận được, tối đa 25 ký tự */
-    fun clean(s: String): String = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD)
+    fun clean(s: String): String = plain(s).take(25)
+    fun plain(s: String): String = java.text.Normalizer.normalize(s, java.text.Normalizer.Form.NFD)
         .replace(Regex("\\p{M}"), "").replace('đ', 'd').replace('Đ', 'D')
-        .replace(Regex("[^A-Za-z0-9 ]"), "").trim().take(25)
+        .replace(Regex("[^A-Za-z0-9 ]"), "").trim()
 
     private fun tlv(tag: String, value: String) = tag + value.length.toString().padStart(2, '0') + value
 

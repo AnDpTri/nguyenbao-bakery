@@ -10,6 +10,7 @@ TRIPO_MODEL = "v3.1-20260211"   # khoảng 0,30 USD mỗi mô hình
 TRIPO_TEXTURE = "standard"
 FACE_LIMIT = ""                 # để trống: giữ đủ chi tiết; ví dụ "500000" nếu cần nhẹ hơn
 USER_DAILY_LIMIT = "3"          # số lần dựng mỗi khách mỗi ngày
+BANK_MODE = "test"              # "test": tiền về chỉ ghi vào đơn thử nghiệm (TNxxx). Đổi "live" khi đã thử xong
 TEST_TASK_ID = ""               # điền mã một việc Tripo đã xong để thử app mà không dựng mới (0 đồng)
 TOTAL_DAILY_LIMIT = "5"         # tổng mọi khách mỗi ngày: chặn trên cho tiền Tripo (5 lần ~ 1,5 USD)
 

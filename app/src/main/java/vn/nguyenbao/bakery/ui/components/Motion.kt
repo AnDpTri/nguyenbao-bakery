@@ -1,5 +1,6 @@
 package vn.nguyenbao.bakery.ui.components
 
+import vn.nguyenbao.bakery.ui.theme.LocalPlain
 import android.provider.Settings
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
@@ -38,6 +39,7 @@ import vn.nguyenbao.bakery.ui.theme.Bakery
 /** true nếu máy đang tắt hiệu ứng chuyển động (Animator duration scale = 0). */
 @Composable
 fun rememberReducedMotion(): Boolean {
+    if (LocalPlain.current) return true // phía quản trị: không chuyển động trang trí
     val ctx = LocalContext.current
     return remember {
         runCatching { Settings.Global.getFloat(ctx.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f }.getOrDefault(false)

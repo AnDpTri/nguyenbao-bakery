@@ -81,7 +81,7 @@ import vn.nguyenbao.bakery.ui.theme.BakeryShapes
  * Ba trang ứng với ba lý do thật khiến khách mở app:
  *   1. Bánh theo mùa, có hạn đặt  → không lỡ hạn (Noel: đặt trước 23/12).
  *   2. Bánh làm theo mẫu riêng   → điểm khác của tiệm: thấy mẫu 3D trước khi tiệm làm.
- *   3. Bánh có sẵn hôm nay       → mua ngay, giao trong 2 giờ.
+ *   3. Bánh mì, bánh mặn          → mua ngay, nhận sớm nhất sau 2 giờ.
  * Mỗi trang chỉ có: ảnh bánh thật, câu dẫn, tên chiếc bánh trong ảnh (dòng nhỏ), một nút đi thẳng tới việc cần làm.
  *
  * Phần chung (nhận diện của tiệm, giống nhau ở mọi trang):
@@ -108,24 +108,25 @@ data class HeroSlide(
 // Bánh thay phiên trên banner, mỗi trang một nhóm hợp ý của trang đó
 private val SeasonPool = listOf("bow" to "Bánh kem nơ hồng", "bento" to "Bánh bento nơ hồng", "couple" to "Bánh kem cặp đôi")
 private val CustomPool = listOf("twenty" to "Bánh kem tuổi 20", "couple" to "Bánh kem cặp đôi", "bow" to "Bánh kem nơ hồng", "bento" to "Bánh bento nơ hồng")
-private val FreshPool = listOf("mango" to "Bánh kem xoài nho xanh", "pizza" to "Pizza mini xúc xích", "burger" to "Bánh burger vừng",
+// Chỉ bánh mua ngay được; bánh kem phải trao đổi trước nên không hứa "2 giờ"
+private val FreshPool = listOf("pizza" to "Pizza mini xúc xích", "burger" to "Bánh burger vừng",
     "floss" to "Bánh mì ruốc hành", "brioche" to "Bánh mì hoa cúc")
 
 private val Gold = Color(0xFFE6C998)
 
 fun heroSlides(season: Season, onSeason: () -> Unit, onCustom: () -> Unit, onShop: () -> Unit): List<HeroSlide> {
-    val first = when (season) {
+    val first = when (val now = season) {
         Season.CHRISTMAS -> HeroSlide(SlideKind.SEASON, CopyPool.noel.title, "Bánh kem nơ hồng", CopyPool.noel.cta,
             "bow", Color(0xFF5E1A1E), Gold, season, onSeason, SeasonPool)
         Season.REGULAR -> null
-        else -> HeroSlide(SlideKind.SEASON, season.title, "", season.cta, season.imageKey, season.gradient.first(), season.accent, season, onSeason)
+        else -> HeroSlide(SlideKind.SEASON, now.title, "", now.cta, now.imageKey, now.gradient.first(), now.accent, now, onSeason, SeasonPool)
     }
     return listOfNotNull(
         first,
         HeroSlide(SlideKind.CUSTOM, CopyPool.custom.title, "Bánh kem tuổi 20", CopyPool.custom.cta,
             "twenty", Color(0xFF2B2019), Gold, null, onCustom, CustomPool),
-        HeroSlide(SlideKind.FRESH, CopyPool.fresh.title, "Bánh kem xoài nho xanh", CopyPool.fresh.cta,
-            "mango", Color(0xFF4A2128), Color(0xFFF2C4C9), null, onShop, FreshPool),
+        HeroSlide(SlideKind.FRESH, CopyPool.fresh.title, "Bánh mì hoa cúc", CopyPool.fresh.cta,
+            "brioche", Color(0xFF4A2128), Color(0xFFF2C4C9), null, onShop, FreshPool),
     )
 }
 

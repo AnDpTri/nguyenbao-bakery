@@ -24,6 +24,13 @@ class MenuAdvisorTest {
         r.suggestions.forEach { s -> assertTrue(menu.first { it.id == s.productId }.price <= 300_000) }
     }
 
+    /** Bánh kem chưa có giá thì không được nói là vừa tầm tiền */
+    @Test fun neverClaimsUnpricedCakeFitsBudget() {
+        advisor.answer("Bánh dưới 300k", menu).suggestions.forEach { s -> assertTrue(!menu.first { it.id == s.productId }.sized) }
+        val r = advisor.answer("Bánh cho 10 người, tầm 400k", menu)
+        assertTrue(r.suggestHuman && r.suggestions.isNotEmpty() && "phù hợp" !in r.text && "trong tầm giá" !in r.text)
+    }
+
     @Test fun picksSizeByNumberOfPeople() {
         val r = advisor.answer("Sinh nhật 10 người, thích xoài, tầm 400k", menu)
         assertEquals("mango", r.suggestions.single().productId)
@@ -31,7 +38,7 @@ class MenuAdvisorTest {
     }
 
     @Test fun hiddenProductsAreNotSuggested() {
-        val hidden = menu.map { if (it.id == "pizza") it.copy(available = false) else it }
+        val hidden = menu.map { if (it.id == "pizza") it.copy(status = vn.nguyenbao.bakery.domain.model.ProductStatus.SOLD_OUT) else it }
         val r = advisor.answer("có pizza không", hidden)
         assertTrue(r.suggestions.isEmpty())
         assertTrue(r.suggestCustomOrder)

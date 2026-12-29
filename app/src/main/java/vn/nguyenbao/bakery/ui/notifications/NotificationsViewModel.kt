@@ -1,5 +1,9 @@
 package vn.nguyenbao.bakery.ui.notifications
 
+import vn.nguyenbao.bakery.util.TimeUtil
+import vn.nguyenbao.bakery.domain.model.Side
+import vn.nguyenbao.bakery.domain.model.OrderFlow
+import vn.nguyenbao.bakery.domain.model.LogType
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -32,18 +36,25 @@ class NotificationsViewModel(auth: AuthRepository, orders: OrderRepository) : Vi
 
     private fun toNotice(o: Order): OrderNotice {
         val code = "#${o.id}"
-        val time = if (o.completedAt > 0) o.completedAt else o.createdAt
-        return when (o.status) {
-            OrderStatus.WAITING -> OrderNotice(o.id, "Tiệm đã nhận đơn $code",
-                if (o.isCustom) "Thợ bánh đang xem yêu cầu và sẽ báo giá trong 30 phút." else "Tiệm đang xác nhận đơn của bạn.", time, false)
-            OrderStatus.QUOTED -> OrderNotice(o.id, "Tiệm đã báo giá $code: ${o.total.vnd()}",
-                "Bấm để xem và chốt giá, tiệm bắt đầu làm ngay sau khi bạn đồng ý.", time, true)
-            OrderStatus.IN_PROGRESS -> OrderNotice(o.id, "Đơn $code đang được làm", "Thợ bánh đã bắt đầu làm bánh cho bạn.", time, false)
-            OrderStatus.READY -> OrderNotice(o.id, "Đơn $code đã làm xong",
-                if (o.delivery == DeliveryMethod.SHIP) "Bánh sẽ được giao tới địa chỉ của bạn." else "Bánh đã sẵn sàng, mời bạn ghé tiệm nhận.", time, false)
-            OrderStatus.DELIVERING -> OrderNotice(o.id, "Đơn $code đang được giao", "Bánh đang trên đường tới bạn, giữ điện thoại để nhận bánh nhé.", time, false)
-            OrderStatus.DONE -> OrderNotice(o.id, "Đơn $code đã hoàn thành", "Cảm ơn bạn đã đặt bánh ở Nguyên Bảo.", time, false)
-            OrderStatus.CANCELLED -> OrderNotice(o.id, "Đơn $code đã hủy", o.note.ifBlank { "Đơn không còn hiệu lực." }, time, false)
+        val turn = OrderFlow.turn(o, TimeUtil.now())
+        // Tiệm vừa nhắn thì hiện ngay lời nhắn; không thì nói đơn đang ở đâu và ai cần làm gì
+        val said = o.log.lastOrNull()?.takeIf { it.type == LogType.MESSAGE && it.side == Side.SHOP }
+        val title = when (o.status) {
+            OrderStatus.WAITING -> if (o.needsQuote) "Yêu cầu $code đang trao đổi" else "Đơn $code chờ tiệm xác nhận"
+            OrderStatus.QUOTED -> "Phiếu chốt $code: ${o.total.vnd()}"
+            OrderStatus.AWAITING_DEPOSIT -> "Đơn $code chờ đặt cọc"
+            OrderStatus.CONFIRMED -> "Tiệm đã nhận đơn $code"
+            OrderStatus.IN_PROGRESS -> "Đơn $code đang được làm"
+            OrderStatus.READY -> "Đơn $code đã làm xong"
+            OrderStatus.DELIVERING -> "Đơn $code đang được giao"
+            OrderStatus.DONE -> "Đơn $code đã hoàn thành"
+            OrderStatus.CANCELLED -> "Đơn $code đã hủy"
         }
+        val body = when {
+            said != null -> "Tiệm nhắn: ${said.text}"
+            o.status == OrderStatus.CANCELLED && turn.waitingOn == null && o.cancelReason.isNotBlank() -> "Lý do: ${o.cancelReason}"
+            else -> turn.forCustomer
+        }
+        return OrderNotice(o.id, title, body, o.updatedAt, turn.waitingOn == Side.CUSTOMER || o.refundUnseen)
     }
 }

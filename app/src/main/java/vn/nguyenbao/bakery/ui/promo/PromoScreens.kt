@@ -106,7 +106,7 @@ fun PromoScreen(onBack: () -> Unit, onAdvent: () -> Unit) {
     }
     Column(Modifier.fillMaxSize().background(c.background)) {
         TopNav("Ưu đãi của bạn", onBack, Modifier.statusBarsPadding())
-        LazyColumn(contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 32.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        LazyColumn(contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 88.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             // Lịch Mùa Vọng: mở quà mỗi ngày 1–24/12
             val today = Promos.adventToday(TimeUtil.today())
             if (today > 0) item { AdventTeaser(today, today in profile.adventOpened, onAdvent) }
@@ -117,14 +117,14 @@ fun PromoScreen(onBack: () -> Unit, onAdvent: () -> Unit) {
             }
 
             item { PromoSection("Ví của bạn", "${wallet.size} voucher") }
-            if (wallet.isEmpty()) item { Text("Ví đang trống. Nhận voucher ở trên hoặc mở quà trong Lịch Mùa Vọng.", style = Bakery.type.body, color = c.muted) }
+            if (wallet.isEmpty()) item { Text("Ví đang trống. Nhận voucher ở trên hoặc nhập mã tiệm phát.", style = Bakery.type.body, color = c.muted) }
             wallet.forEachIndexed { i, v -> item(key = "w" + v.id) { Box(Modifier.appearIn(i)) { VoucherCard(v) } } }
 
             // Nhập mã voucher tiệm phát (tờ rơi, fanpage, tin nhắn)
             item { PromoSection("Nhập mã voucher") }
             item {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    BakeryTextField(vm.codeDraft, { vm.codeDraft = it.uppercase().take(16) }, Modifier.weight(1f), placeholder = "Ví dụ: NOEL2026")
+                    BakeryTextField(vm.codeDraft, { vm.codeDraft = it.uppercase().take(16) }, Modifier.weight(1f), placeholder = "Mã tiệm phát")
                     SoftButton("Nhận", vm::redeemCode, icon = Ico.Tag)
                 }
             }

@@ -8,6 +8,13 @@ service cloud.firestore {
     function isAdmin() { return signedIn() && me().role == 'ADMIN'; }
     // Nhân viên: xem và xử lý đơn, không sửa thực đơn, cài đặt, người dùng
     function isStaff() { return signedIn() && me().role in ['ADMIN', 'STAFF']; }
+    // Nút "dùng thử" ở web và app vào bằng tài khoản ẩn danh, không mật khẩu. Tài khoản đó đóng vai khách thử Chi Lan,
+    // hoặc làm nhân viên với đúng khách này, không đọc được đơn, tin nhắn hay thông tin của bất kỳ khách nào khác.
+    function desk(customer) {
+      return customer == 'H5MO6ClrVcg4FbieSwoF4cc1wkm1' && signedIn() && request.auth.token.firebase.sign_in_provider == 'anonymous';
+    }
+    // Chính chủ, hoặc đang đóng vai khách thử
+    function mine(uid) { return request.auth.uid == uid || desk(uid); }
     function notBlocked() {
       return !exists(/databases/$(db)/documents/users/$(request.auth.uid)) || me().get('blocked', false) == false;
     }
@@ -17,29 +24,24 @@ service cloud.firestore {
     function shopDoc() { return /databases/$(db)/documents/settings/shop; }
     function shop(key, fallback) { return exists(shopDoc()) ? get(shopDoc()).data.get(key, fallback) : fallback; }
 
-    // ----- Kiểm giá từng dòng món với thực đơn: giá = giá món + phụ thu cỡ (nếu là bánh kem) + phụ kiện.
-    // Phụ thu cỡ và giá phụ kiện phải khớp ShopConfig.sizes / ShopConfig.addons trong app.
-    function sizeExtra(i) { return [0, 60000, 120000][i]; }
-    function addonsPrice(ids) { return (ids.hasAny(['candle']) ? 10000 : 0) + (ids.hasAny(['card']) ? 15000 : 0); }
-    function lineOk(l) {
+    // ----- Kiểm giá từng dòng món với thực đơn: giá = giá món + phụ kiện (khớp ShopConfig.addons trong app).
+    // Bánh kem không niêm yết giá: dòng món phải ghi 0, giá thật chỉ có trong phiếu chốt của tiệm.
+    // Mỗi lần gửi luật chỉ tính được 1000 biểu thức, nên phần này viết gọn nhất có thể (thử đủ 6 dòng món ở rules.test.mjs).
+    // Trả về tiền của dòng; dòng sai thì lỗi hoặc -1 tỷ, tổng không bao giờ khớp.
+    function linePrice(l, talk) {
       let p = get(/databases/$(db)/documents/products/$(l.productId)).data;
-      return l.quantity is int && l.quantity >= 1 && l.quantity <= 50
-        && l.sizeIndex is int && l.sizeIndex >= 0 && l.sizeIndex <= 2
-        && l.addonIds is list && l.addonIds.size() <= 3
-        && p.get('available', true) == true
-        && l.unitPrice == p.price + (p.get('sized', false) == true ? sizeExtra(l.sizeIndex) : 0) + addonsPrice(l.addonIds);
+      return !(p.available && l.quantity is int && l.quantity > 0 && l.quantity <= 50) ? -1000000000
+        : p.sized || p.categoryId == 'kem' ? (talk && l.unitPrice == 0 ? 0 : -1000000000)
+        : l.unitPrice == p.price + {'': 0, 'candle': 10000, 'card': 15000, 'candle,card': 25000, 'card,candle': 25000}[l.addonIds.join(',')]
+        ? l.unitPrice * l.quantity : -1000000000;
     }
-    function lineTotal(ls, i) { return ls.size() > i ? ls[i].unitPrice * ls[i].quantity : 0; }
-    // Tối đa 6 dòng món mỗi đơn (MAX_LINES trong app): luật không có vòng lặp nên kiểm từng chỉ số
-    function linesOk(ls) {
-      return ls.size() >= 1 && ls.size() <= 6
-        && lineOk(ls[0])
-        && (ls.size() < 2 || lineOk(ls[1])) && (ls.size() < 3 || lineOk(ls[2]))
-        && (ls.size() < 4 || lineOk(ls[3])) && (ls.size() < 5 || lineOk(ls[4]))
-        && (ls.size() < 6 || lineOk(ls[5]));
-    }
-    function linesSum(ls) {
-      return lineTotal(ls, 0) + lineTotal(ls, 1) + lineTotal(ls, 2) + lineTotal(ls, 3) + lineTotal(ls, 4) + lineTotal(ls, 5);
+    // Bánh kem phải trao đổi trước: chỉ nhận trong yêu cầu có phần "khách kể" (brief), không đặt mua ngay được
+    function asks(o) { return o.get('isCustom', false) == true || 'brief' in o; }
+    // Tối đa 6 dòng món mỗi đơn (MAX_LINES trong app): luật không có vòng lặp nên tính từng chỉ số
+    function linesSum(ls, talk) {
+      let n = ls.size();
+      return linePrice(ls[0], talk) + (n < 2 ? 0 : linePrice(ls[1], talk) + (n < 3 ? 0 : linePrice(ls[2], talk) + (n < 4 ? 0 : linePrice(ls[3], talk)
+        + (n < 5 ? 0 : linePrice(ls[4], talk) + (n < 6 ? 0 : n > 6 ? -1000000000 : linePrice(ls[5], talk))))));
     }
     // Phí giao đúng cài đặt tiệm; nhận tại tiệm thì 0
     function shippingOk(o) {
@@ -47,26 +49,182 @@ service cloud.firestore {
         : o.shippingFee == (o.subtotal >= shop('freeShipFrom', 500000) ? 0 : shop('shippingFee', 20000));
     }
     // Trần giảm giá: mọi ưu đãi hợp lệ cộng lại không quá phí giao + 50% tiền bánh và không quá phí giao + 200.000đ
-    function discountOk(o) {
-      let d = o.get('discount', 0);
-      return d >= 0 && d <= o.shippingFee + o.subtotal / 2 && d <= o.shippingFee + 200000;
+    function discountOk(d, fee, sub) { return d >= 0 && d <= fee + sub / 2 && d <= fee + 200000; }
+    // Yêu cầu cần trao đổi: chưa có giá, chưa có phiếu, chưa ai nói gì
+    function askOk(o) {
+      return o.total == 0 && o.subtotal == 0 && o.shippingFee == 0 && o.get('talk', 0) == 0 && noProposal(o) && !('deal' in o) && o.get('quoteNo', 0) == 0
+        // Chưa có giá thì chưa hứa giảm bao nhiêu được: ưu đãi ghi trong ghi chú, tiệm trừ khi báo giá
+        && o.get('discount', 0) == 0 && (o.isCustom == true || linesSum(o.lines, true) >= 0);
     }
+
+    // ----- Sổ ghi của đơn (OrderFlow trong app): chỉ thêm, mỗi lần đúng một dòng, đúng người, đúng giờ.
+    function keeps(old, now) { return now.size() >= old.size() && (old.size() == 0 || now[0:old.size()] == old); }
+    function oldLog() { return resource.data.get('log', []); }
+    function newLog() { return request.resource.data.get('log', []); }
+    function last() { return newLog()[newLog().size() - 1]; }
+    function oneMoreEntry(side) {
+      return newLog().size() == oldLog().size() + 1 && newLog().size() <= (side == 'shop' ? 200 : 150) && keeps(oldLog(), newLog())
+        // Khách không lấp đầy sổ được: 50 dòng cuối luôn dành cho tiệm làm nốt đơn
+        && last().by == side && mine(last().uid) && last().text.size() <= 1000 && last().name.size() <= 80
+        && last().at > request.time.toMillis() - 900000 && last().at < request.time.toMillis() + 900000;
+    }
+    function was(key) { return resource.data.get(key, 0); }
+    function will(key) { return request.resource.data.get(key, 0); }
+    function from(list) { return resource.data.status in list; }
+    function to(s) { return request.resource.data.status == s; }
+
+    // Dấu "đã trao đổi" của bánh kem: tiệm nói trước là 1, khách đáp lại là 2. Phải đủ 2 mới gửi được phiếu chốt.
+    function talkOk(side) {
+      let t = was('talk');
+      return will('talk') == (!asks(resource.data) ? t : side == 'shop' ? (t > 1 ? t : 1) : (t >= 1 ? 2 : 0));
+    }
+    function noProposal(o) { return o.get('proposal', {}).size() == 0; }
+    function agreed() { return from(['AWAITING_DEPOSIT', 'CONFIRMED', 'IN_PROGRESS', 'READY']); }
+    // Khách đồng ý đổi phiếu: đơn phải bằng đúng những gì tiệm đề nghị
+    function changeOk() {
+      let p = resource.data.proposal; let o = request.resource.data; let got = received(resource.data);
+      return !noProposal(resource.data) && noProposal(o) && agreed() && was('refunded') == 0 && last().amount == p.total
+        && o.deal == p.deal && o.receiveAt == p.receiveAt && o.address == p.address && o.quoteItems == p['items'] && o.subtotal == p.subtotal
+        && o.shippingFee == p.shippingFee && o.total == p.total && o.quoteNote == p.note && o.quoteNo == p.no && o.refundDue == above(got, p.total)
+        && o.get('paid', false) == (got >= p.total)
+        && o.status == (from(['IN_PROGRESS', 'READY']) ? resource.data.status : got < deposit(p.total) ? 'AWAITING_DEPOSIT' : 'CONFIRMED');
+    }
+
+    // Khách: trả lời phiếu chốt, báo đã chuyển khoản, hủy, khiếu nại, nhắn tin. Không chạm được vào tiền tiệm đã ghi.
+    function customerStep() {
+      let t = last().type;
+      return oneMoreEntry('customer') && (
+        (t in ['MESSAGE', 'TALK_OK'] && onlyChanged(['log', 'talk']) && talkOk('customer') && (t == 'MESSAGE' || was('talk') >= 1))
+        || (t in ['TRANSFER_REPORTED', 'CANCEL_REQUEST'] && onlyChanged(['log']))
+        || (t == 'CHANGE_REJECTED' && onlyChanged(['log', 'proposal']) && !noProposal(resource.data) && noProposal(request.resource.data))
+        || (t == 'CHANGE_ACCEPTED' && onlyChanged(['log', 'status', 'proposal', 'deal', 'receiveAt', 'address', 'quoteItems', 'subtotal', 'shippingFee', 'total', 'quoteNote', 'quoteNo', 'refundDue', 'paid', 'depositPaid']) && changeOk())
+        || (t in ['ISSUE', 'RECEIVED_OK'] && onlyChanged(['log']) && from(['DONE']))
+        || (t == 'REFUND_SEEN' && onlyChanged(['log']) && last().amount == was('refunded'))
+        || (t == 'QUOTE_ACCEPTED' && onlyChanged(['log', 'status']) && from(['QUOTED']) && to('AWAITING_DEPOSIT') && last().amount == resource.data.total
+            && (was('quoteUntil') == 0 || request.time.toMillis() <= was('quoteUntil')) && request.time.toMillis() < resource.data.receiveAt)
+        || (t == 'QUOTE_CHANGE' && onlyChanged(['log', 'status']) && from(['QUOTED']) && to('WAITING'))
+        || (onlyChanged(['log', 'status', 'cancelReason', 'cancelledBy', 'refundDue', 'proposal']) && noProposal(request.resource.data) && to('CANCELLED') && request.resource.data.cancelledBy == 'customer' && (
+            (t == 'QUOTE_DECLINED' && from(['QUOTED']) && will('refundDue') == was('refundDue'))
+            || (t == 'CANCELLED' && from(['WAITING', 'QUOTED', 'AWAITING_DEPOSIT', 'CONFIRMED']) && will('refundDue') == received(resource.data)))));
+    }
+
+    // Đơn từ bản cũ chỉ có cờ đã cọc / đã trả: đổi ra số tiền giống app (toOrder)
+    function deposit(total) { return int(math.round(total * 3 / 10000.0)) * 1000; }
+    function received(o) {
+      return 'received' in o ? o.received : o.get('paid', false) == true ? o.total : o.get('depositPaid', false) == true ? deposit(o.total) : 0;
+    }
+    function refundDue(o) { return 'refundDue' in o ? o.refundDue : o.status == 'CANCELLED' && o.get('depositPaid', false) == true ? deposit(o.total) : 0; }
+    function above(a, b) { return a > b ? a - b : 0; }
+
+    // Mỗi loại dòng ghi chỉ được kéo theo đúng các trường của nó, nên không lén đổi tiền trong một lời nhắn được
+    function shopFields(t) {
+      return t in ['MESSAGE', 'TALK_NOTE'] ? ['log', 'talk']
+        : t in ['CHANGE_SENT', 'CHANGE_WITHDRAWN'] ? ['log', 'proposal']
+        : t == 'TRANSFER_NOT_FOUND' ? ['log']
+        : t in ['CONFIRMED', 'STARTED', 'READY', 'DELIVERING', 'DELIVERY_FAILED'] ? ['log', 'status']
+        : t == 'DONE' ? ['log', 'status', 'completedAt']
+        : t in ['MONEY_IN', 'MONEY_FIX'] ? ['log', 'status', 'received', 'refundDue', 'depositPaid', 'paid']
+        : t == 'REFUND_OUT' ? ['log', 'refunded']
+        : t == 'ISSUE_RESOLVED' ? ['log', 'refundDue']
+        : t == 'CANCELLED' ? ['log', 'status', 'cancelReason', 'cancelledBy', 'refundDue', 'proposal']
+        : t == 'QUOTE_SENT' ? ['log', 'status', 'total', 'subtotal', 'shippingFee', 'quoteItems', 'quoteUntil', 'quoteNo', 'quoteNote', 'deal', 'receiveAt', 'address']
+        : [];
+    }
+    // Số tiền sau khi ghi phải bằng số cũ cộng đúng số trong dòng
+    function moneyOk(t, n) {
+      let was = received(resource.data); let due = refundDue(resource.data); let o = request.resource.data;
+      return t == 'MONEY_IN' ? n > 0 && o.received == was + n && flagsOk(o)
+          && refundDue(o) == due + (resource.data.status == 'CANCELLED' ? n : above(was + n, o.total) - above(was, o.total))
+        : t == 'MONEY_FIX' ? isAdmin() && n < 0 && o.received == was + n && o.received >= will('refunded') && flagsOk(o)
+          && refundDue(o) == (due < o.received ? due : o.received)
+        : t == 'REFUND_OUT' ? isAdmin() && n > 0 && o.refunded == resource.data.get('refunded', 0) + n && o.refunded <= due
+        : t == 'ISSUE_RESOLVED' ? n >= 0 && (n == 0 || isAdmin()) && refundDue(o) == due + n && refundDue(o) <= was
+        : t == 'CANCELLED' ? refundDue(o) <= was && refundDue(o) >= will('refunded') && (refundDue(o) == was || isAdmin())
+        : true;
+    }
+    function flagsOk(o) { return o.get('paid', false) == (o.received >= o.total) && o.get('depositPaid', false) == (o.received > 0); }
+    // Phiếu chốt và đề nghị đổi: chỉ cho bánh cần trao đổi, sau khi hai bên đã nói chuyện, tổng phải khớp
+    function sumOk(p) { return p.subtotal >= 50000 && p.shippingFee >= 0 && p.total > 0 && p.total == p.subtotal + p.shippingFee - was('discount') && last().amount == p.total; }
+    function quoteOk(t) {
+      let o = request.resource.data;
+      return t == 'QUOTE_SENT' ? asks(resource.data) && from(['WAITING', 'QUOTED']) && to('QUOTED') && (was('talk') == 2 || was('quoteNo') > 0)
+            && sumOk(o) && will('quoteNo') == was('quoteNo') + 1
+        : t == 'CHANGE_SENT' ? asks(resource.data) && agreed() && was('refunded') == 0 && !noProposal(o) && sumOk(o.proposal) && o.proposal.no > was('quoteNo')
+        : t == 'CHANGE_WITHDRAWN' ? !noProposal(resource.data) && noProposal(o)
+        : t == 'CANCELLED' ? noProposal(o)
+        : t in ['MESSAGE', 'TALK_NOTE'] ? talkOk('shop')
+        // Đang chờ khách trả lời đề nghị đổi thì chưa làm bước tiếp
+        : t in ['STARTED', 'READY', 'DELIVERING', 'DONE'] ? noProposal(resource.data)
+        : true;
+    }
+    function statusOk() {
+      let t = last().type;
+      return resource.data.status == request.resource.data.status ? !(t in ['CONFIRMED', 'STARTED', 'READY', 'DELIVERING', 'DONE', 'CANCELLED'])
+        : (t == 'CONFIRMED' && from(['WAITING']) && !asks(resource.data)
+            && to(resource.data.payment == 'DEPOSIT' && received(resource.data) < deposit(resource.data.total) ? 'AWAITING_DEPOSIT' : 'CONFIRMED'))
+        || (t == 'QUOTE_SENT' && to('QUOTED'))
+        || (t == 'MONEY_IN' && from(['AWAITING_DEPOSIT']) && to('CONFIRMED') && will('received') >= deposit(resource.data.total))
+        || (t == 'MONEY_FIX' && from(['CONFIRMED']) && to('AWAITING_DEPOSIT'))
+        || (t == 'STARTED' && from(['CONFIRMED']) && to('IN_PROGRESS'))
+        || (t == 'READY' && from(['IN_PROGRESS']) && to('READY'))
+        || (t == 'DELIVERING' && from(['READY']) && to('DELIVERING'))
+        || (t == 'DELIVERY_FAILED' && from(['DELIVERING']) && to('READY'))
+        // Chưa thu đủ thì không hoàn tất được
+        || (t == 'DONE' && from(['READY', 'DELIVERING']) && to('DONE') && received(resource.data) >= resource.data.total)
+        || (t == 'CANCELLED' && !from(['DONE', 'CANCELLED']) && to('CANCELLED') && request.resource.data.cancelledBy == 'shop'
+            && request.resource.data.cancelReason.size() >= 5);
+    }
+    function shopStep() {
+      let t = last().type;
+      return oneMoreEntry('shop') && onlyChanged(shopFields(t)) && moneyOk(t, last().amount) && quoteOk(t) && statusOk();
+    }
+    // Khách không tự đặt mã lạ, không giả đơn thử nghiệm, không hẹn giờ vô lý hay nhét chữ quá dài
+    function sane(id, o) {
+      return id.matches('^(DH|YC)[0-9]{3,7}$') && !('isTest' in o) && o.receiveAt > request.time.toMillis() - 900000 && o.receiveAt < request.time.toMillis() + 34560000000
+        && o.customerName.size() <= 80 && o.customerPhone.size() <= 20 && o.address.size() <= 300 && o.note.size() <= 1500;
+    }
+    // Đơn mới: chưa có tiền; sổ ghi (nếu có) đúng một dòng của chính khách
+    function freshOrder(o) {
+      return o.get('received', 0) == 0 && o.get('refunded', 0) == 0 && o.get('refundDue', 0) == 0
+        && (!('log' in o) || o.log.size() == 0 || (o.log.size() == 1 && o.log[0].type == 'PLACED' && o.log[0].by == 'customer' && mine(o.log[0].uid)));
+    }
+
+    function openedByShop(o) {
+      return exists(/databases/$(db)/documents/contacts/$(o.userId)) && !('isTest' in o) && o.status == 'WAITING' && o.isCustom == false && 'brief' in o && o.lines.size() <= 6
+        && o.total == 0 && o.subtotal == 0 && o.shippingFee == 0 && o.discount == 0 && o.received == 0 && o.refunded == 0 && o.refundDue == 0 && o.paid == false && o.depositPaid == false
+        && o.quoteNo == 0 && o.talk == 2 && noProposal(o) && !('deal' in o) && o.log.size() == 1 && o.log[0].type == 'SHOP_OPENED' && o.log[0].by == 'shop'
+        && o.log[0].uid == request.auth.uid && o.log[0].at > request.time.toMillis() - 900000 && o.log[0].at < request.time.toMillis() + 900000;
+    }
+
+    // Email trong hồ sơ phải là email đăng nhập thật, không ghi hộ email người khác
+    function emailOk(o) { return o.get('email', '') == '' || o.email.lower() == request.auth.token.get('email', '').lower(); }
 
     // Hồ sơ người dùng. Khách tự đăng ký luôn là CUSTOMER, không tự nâng quyền hay tự bỏ chặn.
     match /users/{uid} {
       allow read: if signedIn() && (request.auth.uid == uid || isStaff());
       allow create: if signedIn() && request.auth.uid == uid && request.resource.data.role == 'CUSTOMER'
-        && request.resource.data.get('blocked', false) == false;
+        && request.resource.data.get('blocked', false) == false && emailOk(request.resource.data);
       // Khách thử nghiệm (mã tn-khach-xx, không đăng nhập được): quản trị nạp và gỡ cùng bộ dữ liệu thử
       allow create: if isAdmin() && uid.matches('^tn-khach-[0-9]{2}$') && request.resource.data.role == 'CUSTOMER';
-      allow update: if isAdmin() || (signedIn() && request.auth.uid == uid && onlyChanged(['name', 'phone', 'address', 'addresses', 'email', 'isGuest']));
-      // Khách tự xoá tài khoản của mình (yêu cầu của Google Play)
-      allow delete: if isAdmin() || (signedIn() && request.auth.uid == uid);
+      allow update: if isAdmin() || (signedIn() && request.auth.uid == uid && onlyChanged(['name', 'phone', 'address', 'addresses', 'email', 'isGuest', 'termsVersion', 'termsAt', 'remindOk'])
+        && (request.resource.data.get('email', '') == resource.data.get('email', '') || emailOk(request.resource.data)));
+      // Khách tự xoá tài khoản của mình (yêu cầu của Google Play). Đang bị chặn thì phải nhờ tiệm, nếu không xoá rồi lập lại hồ sơ là hết bị chặn.
+      allow delete: if isAdmin() || (signedIn() && request.auth.uid == uid && notBlocked());
     }
 
     // Thực đơn: ai cũng xem được, chỉ quản trị sửa.
     match /categories/{id} { allow read: if true; allow write: if isAdmin(); }
-    match /products/{id}   { allow read: if true; allow write: if isAdmin(); }
+    match /products/{id} {
+      allow read: if true;
+      allow create, update: if isAdmin();
+      // Chỉ xoá bản nháp (hoặc món chưa có trạng thái của thực đơn cũ, món thử nghiệm): món đã bán giữ lại cho lịch sử đơn
+      allow delete: if isAdmin() && (resource.data.get('status', '') in ['', 'DRAFT'] || id.matches('^tn-.*'));
+    }
+    // Giá vốn, ghi chú nội bộ và lịch sử sửa: khách và nhân viên không đọc được. Lịch sử chỉ thêm, không sửa.
+    match /productPrivate/{id} {
+      allow read, create, delete: if isAdmin();
+      allow update: if isAdmin() && keeps(resource.data.get('history', []), request.resource.data.get('history', []));
+    }
     match /settings/{id}   { allow read: if true; allow write: if isAdmin(); }
 
     // Bộ đếm cấp mã đơn: người đã đăng nhập chỉ được tăng đúng 1 đơn vị.
@@ -80,45 +238,89 @@ service cloud.firestore {
 
     // Đơn hàng và yêu cầu đặt riêng.
     match /orders/{id} {
-      allow read: if signedIn() && (resource.data.userId == request.auth.uid || isStaff());
-      allow create: if signedIn() && notBlocked() && shop('acceptingOrders', true) == true
-        && request.resource.data.userId == request.auth.uid
-        && request.resource.data.status == 'WAITING'
+      allow read: if signedIn() && (resource.data.userId == request.auth.uid || desk(resource.data.userId) || isStaff());
+      allow create: if signedIn() && notBlocked() && shop('acceptingOrders', true) == true && sane(id, request.resource.data)
+        && mine(request.resource.data.userId)
+        && request.resource.data.status == 'WAITING' && freshOrder(request.resource.data)
         && request.resource.data.get('depositPaid', false) == false && request.resource.data.get('paid', false) == false
-        && (request.resource.data.isCustom == true
-          // Đơn đặt riêng: chưa có giá, chờ tiệm báo
-          ? request.resource.data.total == 0
+        && (asks(request.resource.data)
+          // Bánh kem và đặt riêng: gửi yêu cầu, chưa có giá
+          ? askOk(request.resource.data)
           // Đơn bánh có sẵn: giá từng món khớp thực đơn, tổng khớp, phí giao đúng, giảm giá trong trần
-          : linesOk(request.resource.data.lines)
-            && request.resource.data.subtotal == linesSum(request.resource.data.lines)
+          : request.resource.data.subtotal > 0 && request.resource.data.subtotal == linesSum(request.resource.data.lines, false)
             && shippingOk(request.resource.data)
-            && discountOk(request.resource.data)
+            && discountOk(request.resource.data.get('discount', 0), request.resource.data.shippingFee, request.resource.data.subtotal)
             && request.resource.data.total == request.resource.data.subtotal + request.resource.data.shippingFee - request.resource.data.get('discount', 0));
-      // Khách chỉ được: chấp nhận/từ chối báo giá, hoặc hủy đơn (kèm lý do) khi tiệm chưa xác nhận.
-      allow update: if isStaff() || (signedIn() && resource.data.userId == request.auth.uid && onlyChanged(['status', 'cancelReason', 'cancelledBy']) && (
-        (resource.data.status == 'QUOTED' && request.resource.data.status in ['IN_PROGRESS', 'CANCELLED']) ||
-        (resource.data.status == 'WAITING' && request.resource.data.status == 'CANCELLED')));
+      // Tiệm lập đơn từ cuộc nhắn tin với chính khách đó: chưa có giá, chưa có tiền; khách vẫn phải tự đồng ý phiếu chốt
+      allow create: if (desk(request.resource.data.userId) || isStaff()) && id.matches('^DH[0-9]{3,7}$') && openedByShop(request.resource.data);
+      // Mọi thay đổi sau đó phải kèm một dòng ghi sổ hợp lệ của đúng phía. Không ai, kể cả quản trị, sửa được dòng cũ.
+      allow update: if ((desk(resource.data.userId) || isStaff()) && shopStep()) || (signedIn() && mine(resource.data.userId) && customerStep());
+      // Nạp lại bộ đơn thử nghiệm
+      allow update: if isAdmin() && id.matches('^TN[0-9]{3}$') && resource.data.get('isTest', false) == true && request.resource.data.isTest == true;
       // Đơn thử nghiệm (mã TNxxx, có cờ isTest): chỉ quản trị nạp và gỡ. Đơn thật không ai xoá được.
       allow create: if isAdmin() && id.matches('^TN[0-9]{3}$') && request.resource.data.isTest == true;
       allow delete: if isAdmin() && id.matches('^TN[0-9]{3}$') && resource.data.get('isTest', false) == true;
     }
 
-    // Lịch sử tư vấn: chỉ chủ tài khoản đọc, ghi và xoá. Giới hạn số tin để tài liệu không phình to.
+    // Khách nói chuyện với người của tiệm: mỗi khách một tài liệu, lời đã nói chỉ được thêm.
+    function saidOk(side, old, now) {
+      let m = now[now.size() - 1];
+      return now.size() == old.size() + 1 && now.size() <= 300 && keeps(old, now) && m.side == side && mine(m.uid)
+        && m.text is string && m.text.size() >= 1 && m.text.size() <= 500 && (side == 'shop' || m.invite == false)
+        && m.at > request.time.toMillis() - 900000 && m.at < request.time.toMillis() + 900000 && request.resource.data.updatedAt == m.at;
+    }
+    match /contacts/{uid} {
+      allow read: if signedIn() && (request.auth.uid == uid || desk(uid) || isStaff());
+      allow create: if signedIn() && mine(uid) && notBlocked()
+        && request.resource.data.keys().hasOnly(['name', 'phone', 'open', 'aiPart', 'updatedAt', 'messages'])
+        && request.resource.data.open == true && request.resource.data.aiPart is string && request.resource.data.aiPart.size() <= 6000
+        && saidOk('customer', [], request.resource.data.messages);
+      allow update: if signedIn() && (
+        // Hai bên đều khép được cuộc nói chuyện
+        ((request.auth.uid == uid || desk(uid) || isStaff()) && onlyChanged(['open']) && request.resource.data.open == false)
+        || (mine(uid) && notBlocked() && onlyChanged(['name', 'phone', 'open', 'aiPart', 'updatedAt', 'messages']) && request.resource.data.open == true
+            && request.resource.data.aiPart is string && request.resource.data.aiPart.size() <= 6000
+            && saidOk('customer', resource.data.messages, request.resource.data.messages))
+        || ((desk(uid) || isStaff()) && onlyChanged(['open', 'updatedAt', 'messages']) && request.resource.data.open == true
+            && saidOk('shop', resource.data.messages, request.resource.data.messages)));
+      // Chỉ xoá cùng lúc với hồ sơ, khi khách xoá tài khoản: không xoá riêng cuộc nói chuyện đã có với tiệm được
+      allow delete: if signedIn() && request.auth.uid == uid && !existsAfter(/databases/$(db)/documents/users/$(uid));
+    }
+
+    // Máy nào nhận thông báo của ai. Không ai đọc được, chỉ máy chủ dùng. Máy đổi người đăng nhập thì người mới ghi đè.
+    match /pushTokens/{token} {
+      allow create, update: if signedIn() && request.resource.data.keys().hasOnly(['uid', 'staff', 'at']) && request.resource.data.uid == request.auth.uid
+        && request.resource.data.staff == isStaff() && token.size() < 400;
+      allow delete: if signedIn() && resource.data.uid == request.auth.uid;
+    }
+
+    // Tiền ngân hàng báo về: chỉ máy chủ ghi (bằng tài khoản dịch vụ), chủ tiệm đọc.
+    match /bankTx/{id} { allow read: if isAdmin(); allow write: if false; }
+    match /bank/{id}   { allow read: if isAdmin(); allow write: if false; }
+
+    // Lịch sử hỏi trợ lý: chỉ chủ tài khoản đọc, ghi và xoá. Giới hạn số tin để tài liệu không phình to.
     match /chats/{uid}/sessions/{sid} {
-      allow read, delete: if signedIn() && request.auth.uid == uid;
-      allow create, update: if signedIn() && request.auth.uid == uid
+      allow read, delete: if signedIn() && mine(uid);
+      allow create, update: if signedIn() && mine(uid)
         && request.resource.data.messages is list && request.resource.data.messages.size() <= 80
         && request.resource.data.title is string && request.resource.data.title.size() <= 60;
     }
 
+    // Mã món có trong đơn, để đánh giá không gắn được vào món khách không mua
+    function lineIds(ls) {
+      let n = ls.size();
+      return n == 0 ? [] : [ls[0].productId, ls[n > 1 ? 1 : 0].productId, ls[n > 2 ? 2 : 0].productId, ls[n > 3 ? 3 : 0].productId, ls[n > 4 ? 4 : 0].productId, ls[n > 5 ? 5 : 0].productId];
+    }
     // Đánh giá: mỗi đơn đã hoàn thành được đánh giá một lần, bởi đúng người đặt. Quản trị ẩn được đánh giá spam.
     match /reviews/{orderId} {
       allow read: if true;
-      allow create: if signedIn() && request.resource.data.userId == request.auth.uid
-        && get(/databases/$(db)/documents/orders/$(orderId)).data.userId == request.auth.uid
+      allow create: if signedIn() && mine(request.resource.data.userId)
+        && get(/databases/$(db)/documents/orders/$(orderId)).data.userId == request.resource.data.userId
         && get(/databases/$(db)/documents/orders/$(orderId)).data.status == 'DONE'
         && request.resource.data.stars is int && request.resource.data.stars >= 1 && request.resource.data.stars <= 5
         && request.resource.data.comment is string && request.resource.data.comment.size() <= 300
+        && request.resource.data.name is string && request.resource.data.name.size() <= 40
+        && request.resource.data.productIds is list && request.resource.data.productIds.hasOnly(lineIds(get(/databases/$(db)/documents/orders/$(orderId)).data.lines))
         && request.resource.data.get('hidden', false) == false;
       allow update: if isAdmin() && onlyChanged(['hidden']);
       allow delete: if isAdmin();
@@ -133,14 +335,19 @@ service cloud.firestore {
     // Ưu đãi của từng khách: ví voucher, Lịch Mùa Vọng, ngày sinh, mã người giới thiệu. Chỉ chủ tài khoản đọc/ghi.
     // (Khách tự ghi ví nên mức giảm khi đặt đơn bị chặn trần ở discountOk.)
     match /promos/{uid} {
-      allow read, write: if signedIn() && request.auth.uid == uid;
+      allow read, write: if signedIn() && mine(uid);
     }
 
+    // Khớp Promos.referralCode trong app: NB + 6 ký tự đầu của uid
+    function myCode() { return request.auth.uid.size() < 6 ? '' : 'NB' + request.auth.uid.upper()[0:6]; }
     // Ghi nhận giới thiệu: bạn mới tạo đúng 1 bản ghi khi đặt đơn đầu; người giới thiệu đọc được để nhận voucher.
     match /referralCredits/{friendUid} {
       allow create: if signedIn() && request.auth.uid == friendUid
-        && request.resource.data.referrerCode is string && request.resource.data.referrerCode.matches('^NB[A-Z0-9]{6}$');
-      allow read: if signedIn();
+        && request.resource.data.referrerCode is string && request.resource.data.referrerCode.matches('^NB[A-Z0-9]{6}$')
+        // Phải có đơn thật của chính người bạn này, và không tự giới thiệu mình
+        && get(/databases/$(db)/documents/orders/$(request.resource.data.orderId)).data.userId == friendUid
+        && request.resource.data.referrerCode != myCode();
+      allow read: if signedIn() && (request.auth.uid == friendUid || resource.data.referrerCode == myCode());
       allow update, delete: if isAdmin();
     }
   }

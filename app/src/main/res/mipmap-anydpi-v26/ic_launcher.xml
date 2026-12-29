@@ -1,5 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Icon app: lát bánh và chữ NB (đỏ rượu viền vàng) trên nền ngà -->
 <adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
     <background android:drawable="@color/logo_bg" />
     <foreground android:drawable="@drawable/ic_launcher_fg" />

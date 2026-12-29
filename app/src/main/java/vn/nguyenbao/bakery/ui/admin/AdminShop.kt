@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
@@ -62,6 +61,7 @@ import vn.nguyenbao.bakery.domain.repository.UserAdminRepository
 import vn.nguyenbao.bakery.ui.common.appViewModel
 import vn.nguyenbao.bakery.ui.components.BIcon
 import vn.nguyenbao.bakery.ui.components.BakeryCard
+import vn.nguyenbao.bakery.ui.components.Divider
 import vn.nguyenbao.bakery.ui.components.BakeryTextField
 import vn.nguyenbao.bakery.ui.components.ChipGroup
 import vn.nguyenbao.bakery.ui.components.EmptyState
@@ -71,6 +71,7 @@ import vn.nguyenbao.bakery.ui.components.PrimaryButton
 import vn.nguyenbao.bakery.ui.components.SoftButton
 import vn.nguyenbao.bakery.ui.components.TextLink
 import vn.nguyenbao.bakery.ui.components.TopNav
+import vn.nguyenbao.bakery.ui.orders.FormDialog
 import vn.nguyenbao.bakery.ui.theme.Bakery
 import vn.nguyenbao.bakery.util.TimeUtil
 
@@ -79,12 +80,12 @@ import vn.nguyenbao.bakery.util.TimeUtil
 @Composable
 fun ShopHubScreen(contentPadding: PaddingValues, onOpen: (String) -> Unit) {
     val c = Bakery.colors
-    Column(Modifier.fillMaxSize().background(c.background)) {
+    Column(Modifier.fillMaxSize().background(c.surface)) {
         AdminHeader("Cửa hàng", "Cài đặt và chăm sóc khách")
-        Column(Modifier.verticalScroll(rememberScrollState()).padding(18.dp).padding(bottom = contentPadding.calculateBottomPadding()),
-            verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            HubItem(Ico.Store, "Cài đặt tiệm", "Số điện thoại, giờ mở cửa, phí giao, tài khoản nhận cọc, tạm nghỉ") { onOpen("settings") }
-            HubItem(Ico.Grid, "Danh mục bánh", "Thêm, đổi tên, sắp thứ tự, xoá danh mục trống") { onOpen("categories") }
+        Column(Modifier.weight(1f).background(c.surface).verticalScroll(rememberScrollState()).padding(bottom = contentPadding.calculateBottomPadding())) {
+            HubItem(Ico.Store, "Cài đặt tiệm", "Liên hệ, thông tin pháp lý, phí giao, tài khoản nhận cọc, tạm nghỉ") { onOpen("settings") }
+            HubItem(Ico.Wallet, "Kết nối ngân hàng", "Tiền chuyển khoản tự vào đơn, khoản nào chưa rõ của đơn nào") { onOpen("bank") }
+            HubItem(Ico.Grid, "Danh mục bánh", "Thêm, sửa, ẩn theo mùa, sắp thứ tự, xoá danh mục trống") { onOpen("categories") }
             HubItem(Ico.Users, "Khách hàng", "Lịch sử mua, khách hủy nhiều, chặn đặt hàng, thêm nhân viên") { onOpen("customers") }
             HubItem(Ico.Tag, "Voucher theo mã", "Tạo mã giảm giá để khách nhập và nhận vào ví") { onOpen("campaigns") }
             HubItem(Ico.Star, "Đánh giá của khách", "Xem cảm nhận sau khi nhận bánh, ẩn đánh giá spam") { onOpen("reviews") }
@@ -98,14 +99,12 @@ private fun HubItem(icon: Ico, title: String, sub: String, onClick: () -> Unit) 
     val c = Bakery.colors
     BakeryCard(onClick = onClick) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Box(Modifier.size(40.dp).clip(RoundedCornerShape(12.dp)).background(c.accentSoft), contentAlignment = Alignment.Center) {
-                BIcon(icon, size = 20.dp, tint = c.accentInk)
-            }
-            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) {
+            BIcon(icon, size = 22.dp, tint = c.text)
+            Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
                 Text(title, style = Bakery.type.title)
                 Text(sub, style = Bakery.type.muted, color = c.muted)
             }
-            Text("›", style = Bakery.type.h2, color = c.muted)
+            BIcon(Ico.Chevron, size = 18.dp, tint = c.muted)
         }
     }
 }
@@ -120,6 +119,8 @@ class ShopSettingsViewModel(private val repo: SettingsRepository) : ViewModel() 
     var bankName by mutableStateOf(s.bankName); var bankBin by mutableStateOf(s.bankBin)
     var account by mutableStateOf(s.bankAccount); var owner by mutableStateOf(s.bankOwner)
     var accepting by mutableStateOf(s.acceptingOrders); var notice by mutableStateOf(s.notice)
+    var legalName by mutableStateOf(s.legalName); var ownerName by mutableStateOf(s.ownerName); var businessNo by mutableStateOf(s.businessNo)
+    var foodCert by mutableStateOf(s.foodCert); var email by mutableStateOf(s.email)
     var saving by mutableStateOf(false); private set
 
     fun save(onDone: (String) -> Unit) {
@@ -130,7 +131,8 @@ class ShopSettingsViewModel(private val repo: SettingsRepository) : ViewModel() 
         saving = true
         viewModelScope.launch {
             repo.save(ShopSettings(phone.trim(), address.trim(), f, ff, hours.trim(), bankBin.trim(), bankName.trim(),
-                account.filter(Char::isDigit), owner.trim().uppercase(), accepting, notice.trim()))
+                account.filter(Char::isDigit), owner.trim().uppercase(), accepting, notice.trim(),
+                legalName.trim(), ownerName.trim(), businessNo.trim(), foodCert.trim(), email.trim()))
                 .onSuccess { onDone("Đã lưu cài đặt tiệm") }.onFailure { onDone(it.message ?: "Chưa lưu được") }
             saving = false
         }
@@ -145,10 +147,9 @@ private val Banks = listOf("Vietcombank" to "970436", "VietinBank" to "970415", 
 fun ShopSettingsScreen(onBack: () -> Unit, onMessage: (String) -> Unit) {
     val vm = appViewModel { ShopSettingsViewModel(it.settings) }
     val c = Bakery.colors
-    Column(Modifier.fillMaxSize().background(c.background).imePadding()) {
+    Column(Modifier.fillMaxSize().background(c.surface).imePadding()) {
         TopNav("Cài đặt tiệm", onBack, Modifier.statusBarsPadding())
-        Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Column(Modifier.weight(1f).background(c.surface).verticalScroll(rememberScrollState())) {
             BakeryCard {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -162,18 +163,27 @@ fun ShopSettingsScreen(onBack: () -> Unit, onMessage: (String) -> Unit) {
                     placeholder = "Ví dụ: Tiệm nghỉ Tết từ 28/1 đến 3/2", maxLength = 120)
             }
             BakeryCard {
-                Text("Liên hệ", style = Bakery.type.title)
+                Text("Liên hệ", style = Bakery.type.h2, modifier = Modifier.padding(bottom = 6.dp))
                 BakeryTextField(vm.phone, { vm.phone = it }, label = "Số điện thoại / Zalo", keyboardType = KeyboardType.Phone, maxLength = 15)
                 BakeryTextField(vm.address, { vm.address = it }, label = "Địa chỉ tiệm", maxLength = 120)
                 BakeryTextField(vm.hours, { vm.hours = it }, label = "Giờ mở cửa", maxLength = 40)
             }
             BakeryCard {
-                Text("Giao hàng", style = Bakery.type.title)
+                Text("Thông tin pháp lý", style = Bakery.type.h2, modifier = Modifier.padding(bottom = 6.dp))
+                Text("Khách thấy đúng những gì bạn điền. Chỉ điền theo giấy tờ thật, chưa có thì để trống.", style = Bakery.type.muted, color = c.muted)
+                BakeryTextField(vm.legalName, { vm.legalName = it }, Modifier.padding(top = 8.dp), label = "Tên đăng ký kinh doanh", maxLength = 100)
+                BakeryTextField(vm.ownerName, { vm.ownerName = it }, label = "Người đại diện", maxLength = 60)
+                BakeryTextField(vm.businessNo, { vm.businessNo = it }, label = "Mã số hộ kinh doanh / thuế", maxLength = 30)
+                BakeryTextField(vm.foodCert, { vm.foodCert = it }, label = "Số giấy an toàn thực phẩm", maxLength = 60)
+                BakeryTextField(vm.email, { vm.email = it }, label = "Email liên hệ", keyboardType = KeyboardType.Email, maxLength = 80)
+            }
+            BakeryCard {
+                Text("Giao hàng", style = Bakery.type.h2, modifier = Modifier.padding(bottom = 6.dp))
                 BakeryTextField(vm.fee, { vm.fee = it.filter(Char::isDigit) }, label = "Phí giao nội thành (đồng)", keyboardType = KeyboardType.Number, maxLength = 7)
                 BakeryTextField(vm.freeFrom, { vm.freeFrom = it.filter(Char::isDigit) }, label = "Miễn phí giao cho đơn từ (đồng)", keyboardType = KeyboardType.Number, maxLength = 9)
             }
             BakeryCard {
-                Text("Tài khoản nhận cọc", style = Bakery.type.title)
+                Text("Tài khoản nhận cọc", style = Bakery.type.h2, modifier = Modifier.padding(bottom = 6.dp))
                 Text("Khách quét mã QR để chuyển cọc 30%. Để trống thì app ẩn nút chuyển cọc.", style = Bakery.type.muted, color = c.muted)
                 ChipGroup(Banks.map { it.first }, Banks.indexOfFirst { it.second == vm.bankBin }, { i -> vm.bankName = Banks[i].first; vm.bankBin = Banks[i].second },
                     Modifier.padding(top = 8.dp))
@@ -181,7 +191,8 @@ fun ShopSettingsScreen(onBack: () -> Unit, onMessage: (String) -> Unit) {
                 BakeryTextField(vm.owner, { vm.owner = it }, label = "Tên chủ tài khoản", maxLength = 50)
             }
         }
-        Box(Modifier.background(c.surface).navigationBarsPadding().padding(18.dp)) {
+        Divider()
+        Box(Modifier.background(c.surface).navigationBarsPadding().padding(horizontal = 18.dp, vertical = 12.dp)) {
             PrimaryButton("Lưu cài đặt", { vm.save(onMessage) }, Modifier.fillMaxWidth(), loading = vm.saving)
         }
     }
@@ -226,14 +237,19 @@ fun CustomersScreen(onBack: () -> Unit, onMessage: (String) -> Unit) {
             r.user.email.lowercase().contains(q)) &&
         when (vm.filter) { 1 -> r.cancelled >= 2 || r.user.blocked; 2 -> r.user.isStaff; else -> true }
     }
-    Column(Modifier.fillMaxSize().background(c.background)) {
+    Column(Modifier.fillMaxSize().background(c.surface)) {
         TopNav("Khách hàng", onBack, Modifier.statusBarsPadding(), trailing = { Text("${all.count { it.user.role == Role.CUSTOMER }} khách", style = Bakery.type.muted, color = c.muted) })
         Column(Modifier.padding(horizontal = 18.dp)) {
-            BakeryTextField(vm.query, { vm.query = it }, placeholder = "Tìm theo tên, số điện thoại, email")
-            ChipGroup(listOf("Tất cả", "Cần lưu ý", "Nhân viên"), vm.filter, { vm.filter = it }, Modifier.padding(vertical = 6.dp))
+            BakeryTextField(vm.query, { vm.query = it }, Modifier.padding(top = 10.dp), placeholder = "Tên, số điện thoại, email", leading = Ico.Search, filled = true)
         }
+        Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
+            FilterTab("Tất cả", all.size, vm.filter == 0) { vm.filter = 0 }
+            FilterTab("Cần lưu ý", all.count { it.cancelled >= 2 || it.user.blocked }, vm.filter == 1) { vm.filter = 1 }
+            FilterTab("Nhân viên", all.count { it.user.isStaff }, vm.filter == 2) { vm.filter = 2 }
+        }
+        Divider()
         if (shown.isEmpty()) { EmptyState(Ico.Users, "Không có khách phù hợp"); return }
-        LazyColumn(Modifier.navigationBarsPadding(), contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        LazyColumn(Modifier.navigationBarsPadding(), contentPadding = PaddingValues(bottom = 24.dp)) {
             items(shown, key = { it.user.uid }) { r -> CustomerCard(r, r.user.uid == vm.me, { vm.block(r.user, onMessage) }, { vm.toggleStaff(r.user, onMessage) }) }
         }
     }
@@ -243,29 +259,30 @@ fun CustomersScreen(onBack: () -> Unit, onMessage: (String) -> Unit) {
 private fun CustomerCard(r: CustomerRow, isMe: Boolean, onBlock: () -> Unit, onStaff: () -> Unit) {
     val c = Bakery.colors
     val u = r.user
-    BakeryCard {
+    // Chặn và phân quyền là việc hiếm, chạm vào khách mới hiện nút
+    var open by remember(u.uid) { mutableStateOf(false) }
+    var ask by remember(u.uid) { mutableIntStateOf(0) }
+    BakeryCard(onClick = { open = !open }) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text(u.name.ifBlank { "(chưa có tên)" } + if (u.isGuest) " · khách vãng lai" else "", style = Bakery.type.title)
-                Text(listOf(u.phone, u.email).filter { it.isNotBlank() }.joinToString(" · ").ifBlank { "Chưa có liên hệ" },
+                Text(u.name.ifBlank { "(chưa có tên)" } + if (u.isGuest) ", khách vãng lai" else "", style = Bakery.type.title)
+                Text(listOf(u.phone, u.email).filter { it.isNotBlank() }.joinToString(", ").ifBlank { "Chưa có liên hệ" },
                     style = Bakery.type.muted, color = c.muted)
             }
-            val (label, fg, bg) = when {
-                u.blocked -> Triple("Đã chặn", c.bad, c.badSoft)
-                u.role == Role.ADMIN -> Triple("Quản trị", c.onPrimary, c.primary)
-                u.role == Role.STAFF -> Triple("Nhân viên", c.accentInk, c.accentSoft)
-                else -> Triple("Khách", c.muted, c.soft)
-            }
-            Text(label, style = Bakery.type.muted.copy(fontSize = 12.sp), color = fg,
-                modifier = Modifier.clip(RoundedCornerShape(50)).background(bg).padding(horizontal = 10.dp, vertical = 4.dp))
+            Text(when { u.blocked -> "Đã chặn"; u.role == Role.ADMIN -> "Quản trị"; u.role == Role.STAFF -> "Nhân viên"; else -> "" }, style = Bakery.type.label, color = if (u.blocked) c.bad else c.text)
         }
-        Text("${r.orders} đơn · đã mua ${r.spent.vnd()}" + (if (r.cancelled > 0) " · hủy ${r.cancelled}" else "") +
-            (if (r.lastOrder > 0) " · gần nhất ${TimeUtil.receiveLabel(r.lastOrder)}" else ""),
+        Text("${r.orders} đơn, đã mua ${r.spent.vnd()}" + (if (r.cancelled > 0) ", hủy ${r.cancelled}" else "") +
+            (if (r.lastOrder > 0) ", gần nhất ${TimeUtil.receiveLabel(r.lastOrder)}" else ""),
             style = Bakery.type.body.copy(fontSize = 13.sp), color = if (r.cancelled >= 2) c.bad else c.text, modifier = Modifier.padding(top = 6.dp))
-        if (!isMe && u.role != Role.ADMIN) Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlineButton(if (u.blocked) "Bỏ chặn" else "Chặn đặt hàng", onBlock, small = true)
-            if (!u.isGuest) SoftButton(if (u.role == Role.STAFF) "Thôi làm nhân viên" else "Đặt làm nhân viên", onStaff, icon = Ico.User)
+        if (open && !isMe && u.role != Role.ADMIN) Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            SoftButton(if (u.blocked) "Bỏ chặn" else "Chặn đặt hàng", { ask = 1 })
+            if (!u.isGuest) SoftButton(if (u.role == Role.STAFF) "Thôi làm nhân viên" else "Đặt làm nhân viên", { ask = 2 }, icon = Ico.User)
         }
+        val who = u.name.ifBlank { "khách này" }
+        if (ask == 1) FormDialog(if (u.blocked) "Bỏ chặn $who?" else "Chặn $who đặt hàng?", if (u.blocked) "Khách đặt đơn và nhắn tiệm lại được ngay."
+            else "Khách vẫn xem được thực đơn nhưng không đặt đơn mới và không nhắn vào mục Liên hệ được. Đơn đang có vẫn làm tiếp.", if (u.blocked) "Bỏ chặn" else "Chặn", true, { ask = 0 }, { ask = 0; onBlock() }) {}
+        if (ask == 2) FormDialog(if (u.role == Role.STAFF) "Thôi để $who làm nhân viên?" else "Đặt $who làm nhân viên?", if (u.role == Role.STAFF) "Người này trở lại là khách, không còn xem được đơn của người khác."
+            else "Nhân viên xem mọi đơn, số điện thoại và địa chỉ của khách, trả lời khách và ghi nhận tiền. Không hoàn tiền, không sửa thực đơn và cài đặt.", "Đồng ý", true, { ask = 0 }, { ask = 0; onStaff() }) {}
     }
 }
 
@@ -306,14 +323,16 @@ class CampaignsViewModel(private val repo: CampaignRepository) : ViewModel() {
 @Composable
 fun CampaignsScreen(onBack: () -> Unit, onMessage: (String) -> Unit) {
     val vm = appViewModel { CampaignsViewModel(it.campaigns) }
+    var drop by remember { mutableStateOf<Campaign?>(null) }
+    drop?.let { d -> FormDialog("Xoá mã ${d.code}?", "Khách không nhập mã này được nữa. Ai đã nhận vào ví thì vẫn dùng được.", "Xoá mã", true, { drop = null }, { drop = null; vm.delete(d, onMessage) }) {} }
     val list by vm.list.collectAsStateWithLifecycle()
     val c = Bakery.colors
-    Column(Modifier.fillMaxSize().background(c.background).imePadding()) {
+    Column(Modifier.fillMaxSize().background(c.surface).imePadding()) {
         TopNav("Voucher theo mã", onBack, Modifier.statusBarsPadding(), trailing = { if (!vm.adding) TextLink("+ Tạo mã", { vm.adding = true }) })
-        LazyColumn(contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
             if (vm.adding) item {
                 BakeryCard {
-                    Text("Mã mới", style = Bakery.type.title)
+                    Text("Mã mới", style = Bakery.type.h2, modifier = Modifier.padding(bottom = 6.dp))
                     BakeryTextField(vm.code, { vm.code = it.uppercase() }, label = "Mã khách nhập", placeholder = "NOEL2026", maxLength = 16)
                     BakeryTextField(vm.title, { vm.title = it }, label = "Tên voucher", placeholder = "Noel giảm 30.000đ", maxLength = 40)
                     ChipGroup(listOf("Giảm %", "Giảm tiền", "Miễn phí giao"), vm.kind, { vm.kind = it }, Modifier.padding(vertical = 6.dp))
@@ -334,7 +353,7 @@ fun CampaignsScreen(onBack: () -> Unit, onMessage: (String) -> Unit) {
                 BakeryCard {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f)) {
-                            Text(cp.code, style = Bakery.type.title.copy(letterSpacing = 1.sp), color = c.accentInk)
+                            Text(cp.code, style = Bakery.type.title.copy(letterSpacing = 1.sp))
                             Text(cp.title, style = Bakery.type.body)
                             Text(cp.detail + if (cp.expiresAt > 0) " · đến ${TimeUtil.receiveLabel(cp.expiresAt)}" else "", style = Bakery.type.muted, color = c.muted)
                         }
@@ -344,7 +363,7 @@ fun CampaignsScreen(onBack: () -> Unit, onMessage: (String) -> Unit) {
                             Text(when { expired -> "Hết hạn"; cp.active -> "Đang chạy"; else -> "Tạm dừng" }, style = Bakery.type.muted.copy(fontSize = 12.sp), color = c.muted)
                         }
                     }
-                    TextLink("Xoá mã", { vm.delete(cp, onMessage) }, Modifier.padding(top = 4.dp))
+                    TextLink("Xoá mã", { drop = cp }, Modifier.padding(top = 4.dp))
                 }
             }
         }
@@ -366,18 +385,18 @@ fun ReviewsAdminScreen(onBack: () -> Unit) {
     val list by vm.list.collectAsStateWithLifecycle()
     val c = Bakery.colors
     val avg = list.filterNot { it.first.hidden }.map { it.first.stars }.average().takeIf { !it.isNaN() }
-    Column(Modifier.fillMaxSize().background(c.background)) {
+    Column(Modifier.fillMaxSize().background(c.surface)) {
         TopNav("Đánh giá của khách", onBack, Modifier.statusBarsPadding(), trailing = { if (avg != null) Text("★ %.1f · %d".format(avg, list.size), style = Bakery.type.muted, color = c.muted) })
         if (list.isEmpty()) { EmptyState(Ico.Star, "Chưa có đánh giá.\nKhách đánh giá được sau khi đơn hoàn thành."); return }
-        LazyColumn(contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(bottom = 24.dp)) {
             items(list, key = { it.first.orderId }) { (r, names) ->
                 BakeryCard {
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Text("★".repeat(r.stars) + "☆".repeat(5 - r.stars), color = c.accent, fontSize = 16.sp, modifier = Modifier.weight(1f))
-                        Text("${r.name} · #${r.orderId}", style = Bakery.type.muted, color = c.muted)
+                        Text("★".repeat(r.stars) + "☆".repeat(5 - r.stars), color = c.text, fontSize = 16.sp, modifier = Modifier.weight(1f))
+                        Text("${r.name}, #${r.orderId}", style = Bakery.type.muted, color = c.muted)
                     }
-                    if (names.isNotEmpty()) Text(names.joinToString(", "), style = Bakery.type.muted, color = c.accentInk, modifier = Modifier.padding(top = 2.dp))
-                    if (r.comment.isNotBlank()) Text("“${r.comment}”", style = Bakery.type.body, color = if (r.hidden) c.muted else c.text, modifier = Modifier.padding(top = 6.dp))
+                    if (names.isNotEmpty()) Text(names.joinToString(", "), style = Bakery.type.muted, color = c.muted, modifier = Modifier.padding(top = 2.dp))
+                    if (r.comment.isNotBlank()) Text(r.comment, style = Bakery.type.body, color = if (r.hidden) c.muted else c.text, modifier = Modifier.padding(top = 6.dp))
                     TextLink(if (r.hidden) "Hiện lại" else "Ẩn đánh giá này", { vm.toggle(r) }, Modifier.padding(top = 6.dp))
                 }
             }

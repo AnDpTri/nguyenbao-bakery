@@ -79,15 +79,8 @@ class OrdersViewModel(private val auth: AuthRepository, private val orders: Orde
     val list = auth.currentUser.flatMapLatest { u -> if (u == null) flowOf(emptyList()) else orders.ordersOf(u.uid) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
     var tab by mutableIntStateOf(0)
-    var expanded by mutableStateOf<String?>(null)
     var busy by mutableStateOf<String?>(null); private set
     val messages = UiMessages()
-
-    fun respond(id: String, accept: Boolean) = act(id, if (accept) "Đã chốt giá · tiệm bắt đầu làm bánh" else "Đã từ chối báo giá") {
-        orders.respondToQuote(id, accept)
-    }
-
-    fun cancel(id: String, reason: String) = act(id, "Đã hủy đơn $id") { orders.cancelByCustomer(id, reason) }
 
     /** Mã các đơn đã đánh giá (ẩn nút Đánh giá) */
     val reviewed = auth.currentUser.flatMapLatest { u -> if (u == null) flowOf(emptySet()) else reviews.reviewedBy(u.uid) }

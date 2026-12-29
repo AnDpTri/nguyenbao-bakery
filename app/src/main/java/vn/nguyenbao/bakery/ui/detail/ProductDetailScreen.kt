@@ -1,5 +1,8 @@
 package vn.nguyenbao.bakery.ui.detail
 
+import vn.nguyenbao.bakery.domain.model.needsTalk
+import vn.nguyenbao.bakery.ui.components.KeyValue
+import vn.nguyenbao.bakery.ui.components.BakeryCard
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -34,6 +37,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -57,6 +61,7 @@ import vn.nguyenbao.bakery.data.local.CartRepository
 import vn.nguyenbao.bakery.domain.model.Pricing
 import vn.nguyenbao.bakery.domain.model.Product
 import vn.nguyenbao.bakery.domain.model.ShopConfig
+import vn.nguyenbao.bakery.domain.model.ASK_PRICE
 import vn.nguyenbao.bakery.domain.model.vnd
 import vn.nguyenbao.bakery.domain.repository.CatalogRepository
 import vn.nguyenbao.bakery.ui.common.appViewModel
@@ -88,7 +93,7 @@ import vn.nguyenbao.bakery.ui.theme.BakeryShapes
 
 @Composable
 fun ProductDetailScreen(productId: String, initialSize: Int, onBack: () -> Unit, onAdded: (String) -> Unit,
-                        onBuyNow: (String) -> Unit = onAdded, onOpenProduct: (String) -> Unit = {}) {
+                        onBuyNow: (String) -> Unit = onAdded, onOpenProduct: (String) -> Unit = {}, onAsk: (String) -> Unit = {}) {
     val vm = appViewModel(key = "detail-$productId-$initialSize") { ProductDetailViewModel(productId, initialSize, it.catalog, it.cart, it.favorites, it.reviews) }
     val reviews by vm.reviews.collectAsStateWithLifecycle()
     val data by vm.product.collectAsStateWithLifecycle()
@@ -109,6 +114,9 @@ fun ProductDetailScreen(productId: String, initialSize: Int, onBack: () -> Unit,
     val ctx = LocalContext.current
     val model3d = remember(p.id) { ProductModels.levels(ctx, p.id) }
     var show3d by remember { mutableStateOf(false) }
+    // Bánh kem: mặc định chỉ có nút Liên hệ, không bắt khách chọn gì. Khách muốn đặt luôn thì tự mở phần chọn.
+    var filling by rememberSaveable(p.id) { mutableStateOf(false) }
+    val choosing = !p.needsTalk || filling
 
     if (show3d && model3d != null) Model3DDialog(p.name, model3d) { show3d = false }
 
@@ -137,34 +145,42 @@ fun ProductDetailScreen(productId: String, initialSize: Int, onBack: () -> Unit,
                 Column {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(categoryLabel.uppercase(), style = Bakery.type.eyebrow, color = c.accentInk, modifier = Modifier.weight(1f))
-                        // Có đánh giá thật thì dùng điểm trung bình của khách, chưa có thì dùng điểm mẫu
-                        Rating(if (reviews.isNotEmpty()) "%.1f".format(reviews.map { it.stars }.average()).replace(',', '.').toDouble() else p.rating)
-                        Text(" · Đã bán ${p.sold}", style = Bakery.type.muted, color = c.muted)
+                        if (reviews.isNotEmpty()) {
+                            Rating(Math.round(reviews.map { it.stars }.average() * 10) / 10.0)
+                            Text(" (${reviews.size} đánh giá)", style = Bakery.type.muted, color = c.muted)
+                        } else Text("Chưa có đánh giá", style = Bakery.type.muted, color = c.muted)
                     }
                     Text(p.name, style = Bakery.type.display, modifier = Modifier.padding(top = 4.dp, bottom = 6.dp))
                     Row(verticalAlignment = Alignment.CenterVertically) {
-                        Price(unit, 26f, color = c.accentInk)
-                        Text(if (p.sized) "  · ${ShopConfig.sizes[vm.sizeIndex].label}, ${ShopConfig.sizes[vm.sizeIndex].people}" else "  / ${p.unit}",
+                        if (p.needsTalk) Text(ASK_PRICE, style = Bakery.type.price.copy(fontSize = 26.sp), color = c.accentInk) else Price(unit, 26f, color = c.accentInk)
+                        if (choosing) Text(if (p.sized) "  · ${ShopConfig.sizes[vm.sizeIndex].label}, ${ShopConfig.sizes[vm.sizeIndex].people}" else "  / ${p.unit}",
                             style = Bakery.type.muted, color = c.muted)
                     }
                     Text(p.description, style = Bakery.type.body.copy(fontSize = 13.5.sp, lineHeight = 21.sp), color = c.muted,
                         modifier = Modifier.padding(top = 10.dp))
                 }
-                if (p.ingredients.isNotBlank()) Column {
-                    FieldLabel("Thành phần chính")
-                    Text(p.ingredients, style = Bakery.type.body)
-                    Text("Bạn bị dị ứng thì hỏi tiệm trước khi đặt nhé.", style = Bakery.type.muted, color = c.muted, modifier = Modifier.padding(top = 2.dp))
+                // Điều khách cần biết trước khi mua; mục nào tiệm chưa khai thì không hiện, khách hỏi khi trao đổi
+                BakeryCard {
+                    Text("Trước khi đặt", style = Bakery.type.title, modifier = Modifier.padding(bottom = 6.dp))
+                    if (p.needsTalk) {
+                        KeyValue("Cách đặt", "Nhắn tiệm, chốt phiếu, rồi cọc")
+                        KeyValue("Giá", "Tiệm báo sau khi trao đổi", Modifier.padding(top = 4.dp, bottom = 4.dp))
+                    }
+                    if (p.ingredients.isNotBlank()) KeyValue("Thành phần chính", p.ingredients)
+                    if (p.allergensChecked) KeyValue("Chất dễ gây dị ứng", p.allergens.joinToString(", ").ifBlank { "Không có trong nhóm thường gặp" }, Modifier.padding(top = 4.dp))
+                    if (p.storage.isNotBlank()) KeyValue("Bảo quản", p.storage, Modifier.padding(top = 4.dp))
+                    KeyValue("Đặt trước", "${maxOf(p.leadHours, 2)} giờ", Modifier.padding(top = 4.dp))
+                    Text(if (p.needsTalk) "Bánh làm riêng theo ý bạn nên giá ghi rõ từng khoản trong phiếu chốt, đồng ý rồi mới cọc. Có ai dị ứng, bạn ghi trong yêu cầu nhé." else "Bạn bị dị ứng thì hỏi tiệm trước khi đặt nhé.", style = Bakery.type.muted, color = c.muted, modifier = Modifier.padding(top = 6.dp))
                 }
-                if (!p.available) Text("Mẫu này đang tạm ngừng bán.", style = Bakery.type.title, color = c.bad)
+                if (!p.available) Text(if (p.visible) "Món này tạm hết, bạn quay lại sau nhé." else "Mẫu này đang ngừng bán.", style = Bakery.type.title, color = c.bad)
 
-                if (p.sized) {
+                if (choosing && p.sized) {
                     Column {
                         FieldLabel("Kích thước")
                         ChipFlow {
                             ShopConfig.sizes.forEachIndexed { i, z ->
-                                // Hiện giá chênh ngay trên thẻ cỡ để khách không bất ngờ khi giá đổi
                                 Chip(z.label, i == vm.sizeIndex, { vm.sizeIndex = i }, Modifier.widthIn(min = 100.dp),
-                                    sub = z.people + if (z.extra > 0) " · +${z.extra / 1000}k" else "")
+                                    sub = z.people)
                             }
                         }
                     }
@@ -172,26 +188,26 @@ fun ProductDetailScreen(productId: String, initialSize: Int, onBack: () -> Unit,
                     BakeryTextField(vm.cakeText, { vm.cakeText = it }, label = "Chữ trên bánh · miễn phí",
                         placeholder = "Ví dụ: Mừng sinh nhật Mẹ", maxLength = ShopConfig.CAKE_TEXT_MAX)
                 }
-                Column {
+                if (choosing) Column {
                     Row(verticalAlignment = Alignment.Bottom) {
                         Text("Phụ kiện thêm", style = Bakery.type.h2)
                         Text("  tùy chọn · đã chọn ${vm.addons.size}", style = Bakery.type.muted, color = c.muted)
                     }
                     Row(Modifier.padding(top = 10.dp).height(IntrinsicSize.Max), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         ShopConfig.addons.forEach { a ->
-                            AddonCard(a.label, if (a.price > 0) "+" + a.price.vnd() else "Miễn phí",
+                            AddonCard(a.label, if (a.price == 0L) "Miễn phí" else if (p.needsTalk) "Tính trong phiếu" else "+" + a.price.vnd(),
                                 when (a.id) { "candle" -> Ico.Candle; "card" -> Ico.Card; else -> Ico.Cutlery },
                                 a.id in vm.addons, Modifier.weight(1f)) { vm.toggleAddon(a.id) }
                         }
                     }
                     // Combo Noel: bánh kem có cả thiệp và nến được giảm 10.000đ khi thanh toán
-                    if (p.sized && Season.of() == Season.CHRISTMAS) {
+                    if (p.sized && Season.offer() == Season.CHRISTMAS) {
                         val combo = "card" in vm.addons && "candle" in vm.addons
                         Row(Modifier.padding(top = 10.dp).fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(if (combo) c.okSoft else c.accentSoft)
                             .clickable(enabled = !combo) { if ("card" !in vm.addons) vm.toggleAddon("card"); if ("candle" !in vm.addons) vm.toggleAddon("candle") }
                             .padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
                             Image(painterResource(R.drawable.step_box), null, Modifier.size(22.dp))
-                            Text(if (combo) "  Đã chọn Combo Noel · giảm 10.000đ khi thanh toán" else "  Combo Noel: thêm thiệp và nến, giảm 10.000đ",
+                            Text(if (combo) "  Đã chọn Combo Noel · tiệm giảm 10.000đ trong phiếu chốt" else "  Combo Noel: thêm thiệp và nến, giảm 10.000đ",
                                 style = Bakery.type.body.copy(fontSize = 13.sp), color = if (combo) c.ok else c.accentInk, modifier = Modifier.weight(1f))
                             if (!combo) Text("Chọn", style = Bakery.type.label, color = c.accentInk)
                         }
@@ -200,7 +216,7 @@ fun ProductDetailScreen(productId: String, initialSize: Int, onBack: () -> Unit,
                         Modifier.padding(top = 10.dp), label = "Số trên nến", placeholder = "Ví dụ: 18",
                         keyboardType = KeyboardType.Number)
                 }
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                if (choosing) Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text("Số lượng", style = Bakery.type.label, modifier = Modifier.weight(1f))
                     Stepper(vm.quantity, { vm.quantity = (vm.quantity - 1).coerceAtLeast(1) }, { vm.quantity = (vm.quantity + 1).coerceAtMost(50) })
                 }
@@ -217,7 +233,7 @@ fun ProductDetailScreen(productId: String, initialSize: Int, onBack: () -> Unit,
                     }
                 }
                 if (related.isNotEmpty()) Column(Modifier.padding(bottom = 8.dp)) {
-                    Text("Thường mua kèm", style = Bakery.type.h2, modifier = Modifier.padding(bottom = 10.dp))
+                    Text("Bánh khác của tiệm", style = Bakery.type.h2, modifier = Modifier.padding(bottom = 10.dp))
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         related.forEach { r ->
                             Column(Modifier.width(132.dp).clip(RoundedCornerShape(14.dp)).background(c.surface)
@@ -257,11 +273,12 @@ fun ProductDetailScreen(productId: String, initialSize: Int, onBack: () -> Unit,
         }
         }
         ActionBar(Modifier.navigationBarsPadding()) {
-            OutlineButton("Thêm giỏ", { onAdded(vm.addToCart(p)) }, icon = Ico.Cart, enabled = p.available)
-            Surface(onClick = { onBuyNow(vm.addToCart(p)) }, enabled = p.available, shape = BakeryShapes.button,
+            if (choosing) OutlineButton("Thêm giỏ", { onAdded(vm.addToCart(p)) }, icon = Ico.Cart, enabled = p.available)
+            else OutlineButton("Đặt luôn", { filling = true }, enabled = p.available)
+            Surface(onClick = { if (choosing) onBuyNow(vm.addToCart(p)) else onAsk(p.id) }, enabled = p.available, shape = BakeryShapes.button,
                 color = if (p.available) c.accent else c.border, contentColor = c.text, modifier = Modifier.weight(1f).heightIn(min = 48.dp)) {
                 Row(Modifier.padding(horizontal = 14.dp), horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically) {
-                    Text("Đặt ngay · " + (unit * vm.quantity).vnd(), style = Bakery.type.label.copy(fontSize = 15.sp), color = c.text, maxLines = 1)
+                    Text(if (!choosing) "Liên hệ tiệm" else if (p.needsTalk) "Tiếp tục đặt" else "Đặt ngay · " + (unit * vm.quantity).vnd(), style = Bakery.type.label.copy(fontSize = 15.sp), color = c.text, maxLines = 1)
                 }
             }
         }

@@ -1,5 +1,14 @@
 package vn.nguyenbao.bakery.ui.chat
 
+import kotlinx.coroutines.flow.map
+import vn.nguyenbao.bakery.data.advisor.AdvisorGuards
+import vn.nguyenbao.bakery.domain.repository.OrderRepository
+import vn.nguyenbao.bakery.domain.repository.ContactRepository
+import vn.nguyenbao.bakery.domain.model.OrderStatus
+import vn.nguyenbao.bakery.domain.model.ContactFlow
+import vn.nguyenbao.bakery.domain.model.Contact
+import vn.nguyenbao.bakery.domain.model.shownTo
+import kotlinx.coroutines.flow.combine
 import android.util.Log
 import java.util.UUID
 import kotlinx.coroutines.flow.flowOf
@@ -79,11 +88,11 @@ import vn.nguyenbao.bakery.ui.theme.Bakery
 import vn.nguyenbao.bakery.ui.theme.BakeryShapes
 
 class ChatViewModel(private val advisor: AdvisorRepository, private val catalog: CatalogRepository, private val auth: AuthRepository,
-                    private val chats: ChatHistoryRepository) : ViewModel() {
+                    private val chats: ChatHistoryRepository, private val contacts: ContactRepository, orders: OrderRepository) : ViewModel() {
     val messages = mutableStateListOf<ChatMessage>()
     var draft by mutableStateOf("")
     var typing by mutableStateOf(false); private set
-    val products = catalog.products.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val products = combine(catalog.products, catalog.categories) { ps, cs -> ps.shownTo(cs) }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val sourceName get() = advisor.sourceName
 
     private val uid = auth.currentUser.value?.uid
@@ -93,6 +102,55 @@ class ChatViewModel(private val advisor: AdvisorRepository, private val catalog:
     var historyOpen by mutableStateOf(false)
     var sessionId by mutableStateOf(newId()); private set
     private var startedAt = 0L
+
+    // ---- Người của tiệm: cuộc nói chuyện riêng, trợ lý tự động không chen vào
+    val me get() = auth.currentUser.value
+    val contact = (if (uid == null) flowOf(null) else contacts.of(uid)).stateIn(viewModelScope, SharingStarted.Eagerly, null)
+    /** Yêu cầu bánh đang trao đổi: nói chuyện ngay trong đơn để gắn với phiếu chốt */
+    val talks = (if (uid == null) flowOf(emptyList()) else orders.ordersOf(uid)).map { l -> l.filter { it.needsQuote && (it.status == OrderStatus.WAITING || it.status == OrderStatus.QUOTED) } }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    private var picked by mutableStateOf<Boolean?>(null)
+    /** Một khung nhắn: trợ lý đỡ trước, tiệm chưa bị báo. Khách gọi người của tiệm (hoặc cuộc với tiệm còn mở) thì trợ lý im. */
+    fun human(c: Contact?) = c?.open == true || picked == true
+    fun backToAdvisor() { picked = null; cakeId = ""; say = "" }
+    /** Số tin với tiệm đã có trước đoạn hỏi trợ lý lần này, để xếp đúng thứ tự trong khung nhắn */
+    var before by mutableStateOf(0); private set
+    var say by mutableStateOf("")
+    /** Bánh khách đang hỏi, gửi kèm tin nhắn kế tiếp */
+    var cakeId by mutableStateOf(""); private set
+    fun askAbout(id: String) { picked = true; cakeId = id; if (say.isBlank()) say = "Mình muốn hỏi bánh này ạ." }
+    fun dropCake() { cakeId = "" }
+    var sending by mutableStateOf(false); private set
+    var contactError by mutableStateOf<String?>(null); private set
+    val asked get() = messages.any { it.fromUser }
+
+    private fun transcript() = messages.dropWhile { !it.fromUser }.filter { it.text.isNotBlank() }.joinToString("\n") { (if (it.fromUser) "Khách: " else "Trợ lý tự động: ") + it.text }.takeLast(ContactFlow.AI_MAX)
+
+    /** Khách yêu cầu gặp tiệm: lúc này chủ tiệm mới được báo, kèm đoạn vừa hỏi để khách khỏi kể lại. Chưa hỏi gì thì để khách tự viết câu đầu. */
+    fun callShop(words: String = "") {
+        if (typing || sending) return
+        val last = messages.lastOrNull { it.fromUser }?.text
+        when {
+            words.isNotBlank() -> toShop(words)
+            last == null -> { before = contact.value?.messages.orEmpty().size; picked = true }
+            else -> toShop("Mình cần người của tiệm trả lời giúp: “${last.take(300)}”")
+        }
+    }
+
+    fun sayToShop() = toShop(say)
+
+    private fun toShop(words: String) {
+        val u = me ?: return
+        val text = words.trim()
+        if (text.isEmpty() || sending) return
+        val had = contact.value
+        if (had?.open != true && picked != true) before = had?.messages.orEmpty().size
+        sending = true; contactError = null
+        viewModelScope.launch {
+            contacts.send(u, u.uid, text, if (asked) transcript() else "", product = cakeId).onSuccess { say = ""; draft = ""; cakeId = ""; picked = true }.onFailure { contactError = it.message }
+            sending = false
+        }
+    }
 
     init { startNew() }
 
@@ -132,7 +190,9 @@ class ChatViewModel(private val advisor: AdvisorRepository, private val catalog:
 
     fun send(text: String = draft) {
         val q = text.trim()
-        if (q.isEmpty() || typing) return
+        if (q.isEmpty() || typing || sending) return
+        if (AdvisorGuards.asksForShop(q)) { callShop(q); return }
+        contactError = null
         messages += ChatMessage(true, q)
         draft = ""
         typing = true
@@ -140,7 +200,7 @@ class ChatViewModel(private val advisor: AdvisorRepository, private val catalog:
         viewModelScope.launch {
             val menu = products.value.ifEmpty { catalog.products.first() }
             val reply = advisor.reply(messages.toList(), q, menu, auth.currentUser.value?.name.orEmpty())
-            messages += reply
+            messages += if (AdvisorGuards.needsHuman(q)) reply.copy(suggestHuman = true) else reply
             typing = false
             persist()
         }

@@ -47,23 +47,25 @@ import vn.nguyenbao.bakery.ui.components.Thumb
 import vn.nguyenbao.bakery.ui.components.TopNav
 import vn.nguyenbao.bakery.ui.theme.Bakery
 
-data class CategoryRow(val category: Category, val products: Int)
+data class CategoryRow(val category: Category, val products: Int, val selling: Int)
 
 /** Quản lý danh mục: thêm, đổi tên, đổi thứ tự, xoá (chỉ xoá được danh mục trống). */
 class CategoriesViewModel(private val catalog: CatalogRepository) : ViewModel() {
     val messages = UiMessages()
     val rows = combine(catalog.categories, catalog.products) { cats, ps ->
-        cats.map { c -> CategoryRow(c, ps.count { it.categoryId == c.id }) }
+        cats.map { c -> CategoryRow(c, ps.count { it.categoryId == c.id }, ps.count { it.categoryId == c.id && it.available }) }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** Danh mục đang sửa; id rỗng = thêm mới; null = không mở hộp thoại */
     var editing by mutableStateOf<Category?>(null)
     var deleting by mutableStateOf<Category?>(null)
     var name by mutableStateOf("")
+    var description by mutableStateOf("")
+    var hidden by mutableStateOf(false)
     var busy by mutableStateOf(false); private set
 
-    fun add() { name = ""; editing = Category("", "", "bow", (rows.value.orEmpty().maxOfOrNull { it.category.order } ?: 0) + 1) }
-    fun edit(c: Category) { name = c.label; editing = c }
+    fun add() { name = ""; description = ""; hidden = false; editing = Category("", "", "bow", (rows.value.orEmpty().maxOfOrNull { it.category.order } ?: 0) + 1) }
+    fun edit(c: Category) { name = c.label; description = c.description; hidden = c.hidden; editing = c }
 
     fun save() {
         val c = editing ?: return
@@ -74,7 +76,7 @@ class CategoriesViewModel(private val catalog: CatalogRepository) : ViewModel() 
             messages.show("Đã có danh mục “$label”"); return
         }
         val id = c.id.ifBlank { key.replace(Regex("[^a-z0-9]+"), "-").trim('-').take(24).ifBlank { "dm" } + "-" + (System.currentTimeMillis() % 100_000) }
-        run("Đã lưu danh mục “$label”") { catalog.saveCategories(listOf(c.copy(id = id, label = label))) }
+        run("Đã lưu danh mục “$label”") { catalog.saveCategories(listOf(c.copy(id = id, label = label, description = description.trim(), hidden = hidden))) }
         editing = null
     }
 
@@ -108,28 +110,28 @@ fun CategoriesScreen(onBack: () -> Unit, onMessage: (String) -> Unit) {
     val c = Bakery.colors
     LaunchedEffect(Unit) { vm.messages.flow.collect(onMessage) }
 
-    Column(Modifier.fillMaxSize().background(c.background).imePadding()) {
+    Column(Modifier.fillMaxSize().background(c.surface).imePadding()) {
         TopNav("Danh mục bánh", onBack, Modifier.statusBarsPadding(), trailing = {
             PrimaryButton("Thêm", vm::add, icon = Ico.Plus, small = true, enabled = !vm.busy)
         })
         val list = rows ?: return
         if (list.isEmpty()) { EmptyState(Ico.Grid, "Chưa có danh mục nào", "Thêm danh mục", vm::add) }
-        LazyColumn(Modifier.navigationBarsPadding(), contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        LazyColumn(Modifier.navigationBarsPadding(), contentPadding = PaddingValues(bottom = 24.dp)) {
             itemsIndexed(list, key = { _, r -> r.category.id }) { i, r ->
                 BakeryCard(Modifier.animateItem(), padding = PaddingValues(10.dp)) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Row(Modifier.weight(1f).clickable(onClickLabel = "Đổi tên") { vm.edit(r.category) }, verticalAlignment = Alignment.CenterVertically) {
+                        Row(Modifier.weight(1f).clickable(onClickLabel = "Sửa danh mục") { vm.edit(r.category) }, verticalAlignment = Alignment.CenterVertically) {
                             Thumb(r.category.imageKey, 48.dp)
                             Column(Modifier.padding(start = 12.dp)) {
                                 Text(r.category.label, style = Bakery.type.title)
-                                Text(if (r.products == 0) "Chưa có món · chạm để đổi tên" else "${r.products} món · chạm để đổi tên",
-                                    style = Bakery.type.muted, color = c.muted)
+                                Text((if (r.products == 0) "Chưa có món" else "${r.products} món, ${r.selling} đang bán") + if (r.category.hidden) ". Đang ẩn với khách" else "",
+                                    style = Bakery.type.muted, color = if (r.category.hidden) c.warn else c.muted)
+                                if (r.category.description.isNotBlank()) Text(r.category.description, style = Bakery.type.muted, color = c.muted, maxLines = 2)
                             }
                         }
                         if (i > 0) IconCircleButton(Ico.Chevron, "Đưa ${r.category.label} lên trên", { if (!vm.busy) vm.moveUp(i) }, Modifier.rotate(-90f))
-                        IconCircleButton(Ico.Trash, "Xoá ${r.category.label}", {
-                            if (r.products > 0) onMessage("Danh mục còn ${r.products} món, chuyển hoặc xoá các món đó trước.") else vm.deleting = r.category
-                        }, tint = if (r.products > 0) c.muted else c.bad)
+                        // Còn món thì không xoá được, nên không bày nút ra
+                        if (r.products == 0) IconCircleButton(Ico.Trash, "Xoá ${r.category.label}", { vm.deleting = r.category }, tint = c.bad)
                     }
                 }
             }
@@ -137,8 +139,15 @@ fun CategoriesScreen(onBack: () -> Unit, onMessage: (String) -> Unit) {
     }
     vm.editing?.let { e ->
         AlertDialog(onDismissRequest = { vm.editing = null }, containerColor = c.surface,
-            title = { Text(if (e.id.isBlank()) "Thêm danh mục" else "Đổi tên danh mục", style = Bakery.type.h2) },
-            text = { BakeryTextField(vm.name, { vm.name = it }, label = "Tên danh mục", placeholder = "Bánh kem", maxLength = 30) },
+            title = { Text(if (e.id.isBlank()) "Thêm danh mục" else "Sửa danh mục", style = Bakery.type.h2) },
+            text = {
+                Column {
+                    BakeryTextField(vm.name, { vm.name = it }, label = "Tên danh mục", placeholder = "Bánh kem", maxLength = 30)
+                    BakeryTextField(vm.description, { vm.description = it }, label = "Mô tả ngắn cho khách", placeholder = "Đặt trước 2 giờ, chọn được cỡ và cốt", maxLength = 80)
+                    vn.nguyenbao.bakery.ui.components.ChipGroup(listOf("Hiện với khách", "Ẩn cả nhóm"), if (vm.hidden) 1 else 0, { vm.hidden = it == 1 }, Modifier.padding(top = 6.dp))
+                    if (vm.hidden) Text("Các món trong nhóm cũng ẩn theo. Dùng khi hết mùa.", style = Bakery.type.muted, color = c.muted, modifier = Modifier.padding(top = 4.dp))
+                }
+            },
             confirmButton = { TextButton(vm::save) { Text("Lưu", color = c.primary, style = Bakery.type.label) } },
             dismissButton = { TextButton({ vm.editing = null }) { Text("Hủy", color = c.text, style = Bakery.type.label) } })
     }

@@ -65,6 +65,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import java.io.File
 import vn.nguyenbao.bakery.domain.model.CustomForm
+import vn.nguyenbao.bakery.domain.model.ASK_PRICE
 import vn.nguyenbao.bakery.domain.model.DeliveryMethod
 import vn.nguyenbao.bakery.domain.model.Pricing
 import vn.nguyenbao.bakery.domain.model.ShopConfig
@@ -106,7 +107,7 @@ fun AgentOrderScreen(vm: CustomOrderViewModel, onBack: () -> Unit, onSubmitted: 
             IconCircleButton(Ico.Back, "Quay lại", onBack)
             Column(Modifier.weight(1f).padding(start = 12.dp)) {
                 Text("Chat đặt bánh riêng", style = Bakery.type.h1)
-                Text("● Báo giá trong 30 phút sau khi gửi", style = Bakery.type.muted.copy(fontSize = 12.sp), color = c.ok)
+                Text("Trợ lý ghi giúp, tiệm trao đổi sau", style = Bakery.type.muted.copy(fontSize = 12.sp), color = c.muted)
             }
             TextLink("Tự chọn", { vm.agentMode = false })
         }
@@ -114,7 +115,12 @@ fun AgentOrderScreen(vm: CustomOrderViewModel, onBack: () -> Unit, onSubmitted: 
         FormCard(vm.form, vm.referenceImage != null, vm)
         Box(Modifier.weight(1f)) {
         LazyColumn(Modifier.fillMaxSize(), state = list, contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            item { ShopModelsStrip(Modifier.padding(bottom = 4.dp)) }
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    ShopCakeGalleryEntry(vm)
+                    ShopModelsStrip(Modifier.padding(bottom = 4.dp))
+                }
+            }
             items(vm.agentMessages) { m ->
                 Column(Modifier.appearIn()) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = if (m.fromUser) Arrangement.End else Arrangement.Start) {
@@ -139,11 +145,10 @@ fun AgentOrderScreen(vm: CustomOrderViewModel, onBack: () -> Unit, onSubmitted: 
         if (vm.form.ready) {
             ActionBar {
                 Column {
-                    val (lo, hi) = Pricing.customEstimate(vm.form.size ?: 0, vm.form.tiers ?: 0)
-                    Text("Giá dự kiến · báo giá ở mục Đơn hàng", style = Bakery.type.muted.copy(fontSize = 11.sp), color = c.muted)
-                    Text("${lo / 1000}k–${hi / 1000}k", style = Bakery.type.price.copy(fontSize = 16.sp), color = c.accentInk)
+                    Text("Giá", style = Bakery.type.muted.copy(fontSize = 11.sp), color = c.muted)
+                    Text(ASK_PRICE, style = Bakery.type.price.copy(fontSize = 16.sp), color = c.accentInk)
                 }
-                PrimaryButton("Gửi yêu cầu báo giá", { vm.submit(onSubmitted) }, Modifier.weight(1f), loading = vm.submitting)
+                PrimaryButton("Gửi yêu cầu", { vm.submit(onSubmitted) }, Modifier.weight(1f), loading = vm.submitting)
             }
         }
         run {
@@ -154,7 +159,7 @@ fun AgentOrderScreen(vm: CustomOrderViewModel, onBack: () -> Unit, onSubmitted: 
                 Spacer(Modifier.width(8.dp))
                 OutlinedTextField(
                     vm.agentDraft, { vm.agentDraft = it.take(300) }, Modifier.weight(1f), singleLine = true,
-                    placeholder = { Text("Nhắn cho tiệm…", style = Bakery.type.body, color = c.muted) },
+                    placeholder = { Text("Trả lời trợ lý…", style = Bakery.type.body, color = c.muted) },
                     shape = BakeryShapes.pill, textStyle = Bakery.type.body.copy(color = c.text),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send), keyboardActions = KeyboardActions(onSend = { vm.sendToAgent() }),
                     colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = c.primary, unfocusedBorderColor = c.border,
@@ -175,15 +180,17 @@ private fun FormCard(f: CustomForm, hasImage: Boolean, vm: CustomOrderViewModel)
     var open by remember { mutableStateOf(true) }
     val dates = remember { TimeUtil.customDates() }
     val items = listOf(
+        "Dịp" to f.occasion,
         "Cỡ" to f.size?.let { ShopConfig.customSizes[it].first + (f.tiers?.let { t -> " · " + ShopConfig.customTiers[t].first } ?: "") },
         "Cốt" to f.base?.let { ShopConfig.customBases[it] + (f.filling?.let { x -> " · " + ShopConfig.customFillings[x] } ?: "") },
         "Màu" to f.color?.let { ShopConfig.customColors[it].first },
         "Chữ" to f.cakeText?.let { if (it.isBlank()) "Không viết chữ" else "“$it”" },
         "Ngày" to f.date?.let { TimeUtil.dayLabel(dates[it]) + (f.time?.let { t -> " · " + ShopConfig.customTimes[t] } ?: "") },
         "Nhận" to f.delivery?.let { if (it == DeliveryMethod.SHIP) "Giao: " + (f.address ?: "chưa có địa chỉ") else "Tại tiệm" },
+        "Dị ứng" to f.allergy, "Liên lạc" to f.contact?.label,
         "Ngân sách" to f.budget?.let { ShopConfig.customBudgets[it] },
     )
-    val required = 7
+    val required = 10
     val done = required - f.missing().size.coerceAtMost(required)
     Column(Modifier.padding(horizontal = 18.dp).fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(c.surface)
         .border(1.dp, c.border, RoundedCornerShape(18.dp)).clickable { open = !open }.padding(14.dp).animateContentSize()) {

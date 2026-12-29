@@ -1,5 +1,10 @@
 package vn.nguyenbao.bakery.ui.account
 
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Switch
+import vn.nguyenbao.bakery.ui.admin.shareText
+import vn.nguyenbao.bakery.ui.policy.ShopIdentityCard
+import vn.nguyenbao.bakery.ui.policy.PolicyLinks
 import androidx.compose.runtime.remember
 
 import androidx.compose.material3.TextButton
@@ -61,8 +66,8 @@ import vn.nguyenbao.bakery.ui.components.TopNav
 import vn.nguyenbao.bakery.ui.theme.Bakery
 
 @Composable
-fun AccountScreen(onBack: (() -> Unit)?, onMessage: (String) -> Unit, onPromos: () -> Unit = {}, contentPadding: PaddingValues? = null) {
-    val vm = appViewModel { AccountViewModel(it.auth, it.cart, it.usesFirebase) }
+fun AccountScreen(onBack: (() -> Unit)?, onMessage: (String) -> Unit, onPromos: () -> Unit = {}, onPolicy: (String) -> Unit, contentPadding: PaddingValues? = null) {
+    val vm = appViewModel { AccountViewModel(it.auth, it.cart, it.orders) }
     val c = Bakery.colors
     Column(Modifier.fillMaxSize().background(c.background).imePadding()) {
         // Mở như một tab ở thanh dưới: lấy khoảng chừa từ Scaffold; mở riêng (quản trị cũ): tự chừa thanh hệ thống
@@ -70,24 +75,24 @@ fun AccountScreen(onBack: (() -> Unit)?, onMessage: (String) -> Unit, onPromos: 
         Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 18.dp)
             .then(if (contentPadding != null) Modifier.padding(bottom = contentPadding.calculateBottomPadding() + 16.dp) else Modifier.navigationBarsPadding()),
             verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Logo(56.dp)
+            Row(Modifier.padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Logo(64.dp)
                 Column(Modifier.padding(start = 12.dp)) {
                     Text(vm.name.ifBlank { "Chưa có tên" }, style = Bakery.type.h2)
                     Text(listOf(vm.roleLabel, vm.email).filter { it.isNotBlank() }.joinToString(" · "), style = Bakery.type.muted, color = c.muted)
                 }
             }
+            val profile by vm.profile.collectAsStateWithLifecycle()
             // Lối vào ví ưu đãi: voucher, Lịch Mùa Vọng, thẻ tích dấu, quà sinh nhật, mã giới thiệu
-            Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.accentSoft)
+            if (profile?.isStaff != true) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(c.accentSoft)
                 .clickable(onClick = onPromos).padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
                 BIcon(Ico.Tag, size = 20.dp, tint = c.accentInk)
                 Column(Modifier.weight(1f).padding(start = 10.dp)) {
                     Text("Ưu đãi của bạn", style = Bakery.type.title)
-                    Text("Voucher, Lịch Mùa Vọng, thẻ tích dấu, quà sinh nhật", style = Bakery.type.muted, color = c.muted)
+                    Text(if (vn.nguyenbao.bakery.domain.model.Promos.adventToday(vn.nguyenbao.bakery.util.TimeUtil.today()) > 0) "Voucher, Lịch Mùa Vọng, thẻ tích dấu, quà sinh nhật" else "Voucher, thẻ tích dấu, quà sinh nhật", style = Bakery.type.muted, color = c.muted)
                 }
                 Text("›", style = Bakery.type.h2, color = c.accentInk)
             }
-            val profile by vm.profile.collectAsStateWithLifecycle()
             val ctx = androidx.compose.ui.platform.LocalContext.current
             var confirmDelete by remember { mutableStateOf(false) }
             // Chế độ khách: mời lưu thành tài khoản (email hoặc Google/Facebook) để không mất đơn khi đổi máy
@@ -110,20 +115,33 @@ fun AccountScreen(onBack: (() -> Unit)?, onMessage: (String) -> Unit, onPromos: 
             }
             // Sổ địa chỉ: nhiều địa chỉ, chọn mặc định; giỏ hàng tự điền địa chỉ mặc định
             if (profile?.isStaff != true) AddressBook(profile?.addresses.orEmpty(), vm.name, vm.phone) { vm.saveAddresses(it, onMessage) }
-            BakeryCard {
-                KeyValue("Nguồn dữ liệu", if (vm.usesFirebase) "Firebase" else "Demo trong máy")
-                KeyValue("Phiên bản", "1.0.0", Modifier.padding(top = 6.dp))
-                Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                    TextLink("Chính sách quyền riêng tư", { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(PRIVACY_URL))) })
-                    TextLink("Gọi tiệm", { ctx.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${Shop.settings.phone}"))) })
+            if (vm.hasPassword && !vm.emailVerified) BakeryCard {
+                Text("Email chưa xác minh", style = Bakery.type.title)
+                Text("Xác minh để lấy lại được tài khoản khi quên mật khẩu.", style = Bakery.type.muted, color = c.muted)
+                TextLink("Gửi thư xác minh", { vm.verifyEmail(onMessage) }, Modifier.padding(top = 4.dp))
+            }
+            if (profile?.isStaff != true) BakeryCard {
+                Text("Dữ liệu của tôi", style = Bakery.type.title)
+                Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Cho tiệm nhắn nhắc khi gần tới dịp đã đặt bánh năm trước", style = Bakery.type.body, modifier = Modifier.weight(1f).padding(end = 10.dp))
+                    Switch(profile?.remindOk == true, { vm.setRemind(it, onMessage) }, enabled = profile?.isGuest != true, colors = SwitchDefaults.colors(checkedThumbColor = c.onPrimary,
+                        checkedTrackColor = c.primary, uncheckedTrackColor = c.soft, uncheckedBorderColor = c.border))
                 }
+                TextLink("Lấy bản sao dữ liệu", { vm.exportData { shareText(ctx, "du-lieu-cua-toi.txt", "Dữ liệu của tôi", it, "text/plain") } }, Modifier.padding(top = 4.dp))
+            }
+            ShopIdentityCard()
+            PolicyLinks(onPolicy)
+            Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                TextLink("Gọi tiệm", { ctx.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${Shop.settings.phone}"))) })
+                TextLink("Bản web quyền riêng tư", { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(PRIVACY_URL))) })
+                Text("Bản ${vn.nguyenbao.bakery.BuildConfig.VERSION_NAME}", style = Bakery.type.muted, color = c.muted)
             }
             // Khách thoát ra là mất tài khoản tạm (và đơn đã đặt): nói rõ trước khi bấm
             if (profile?.isGuest == true) Text("Thoát chế độ khách sẽ không xem lại được đơn đã đặt trên máy này. Hãy lưu tài khoản trước.",
                 style = Bakery.type.muted, color = c.muted)
             OutlineButton(if (profile?.isGuest == true) "Thoát chế độ khách" else "Đăng xuất", vm::signOut, Modifier.fillMaxWidth())
             // Xoá tài khoản (yêu cầu của Google Play): hỏi lại trước khi xoá
-            if (profile?.isGuest != true && profile?.isAdmin != true)
+            if (profile?.isGuest != true && profile?.isAdmin != true && profile?.isDemo != true)
                 TextLink("Xoá tài khoản", { confirmDelete = true }, Modifier.align(Alignment.CenterHorizontally))
             if (vm.passwordOpen) AlertDialog(onDismissRequest = vm::closePassword, containerColor = c.surface,
                 title = { Text("Đổi mật khẩu", style = Bakery.type.h2) },

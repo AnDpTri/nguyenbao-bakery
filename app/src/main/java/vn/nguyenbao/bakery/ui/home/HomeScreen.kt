@@ -1,5 +1,7 @@
 package vn.nguyenbao.bakery.ui.home
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.draw.alpha
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.runtime.mutableStateOf
@@ -93,6 +95,7 @@ import vn.nguyenbao.bakery.ui.common.appViewModel
 import vn.nguyenbao.bakery.ui.components.BIcon
 import vn.nguyenbao.bakery.ui.components.CakeImage
 import vn.nguyenbao.bakery.ui.components.Chip
+import vn.nguyenbao.bakery.ui.components.Ellipsis
 import vn.nguyenbao.bakery.ui.components.EmptyState
 import vn.nguyenbao.bakery.ui.components.Ico
 import vn.nguyenbao.bakery.ui.components.IconCircleButton
@@ -114,10 +117,10 @@ import vn.nguyenbao.bakery.ui.theme.Bakery
 import vn.nguyenbao.bakery.ui.theme.BakeryShapes
 
 /** Lọc nhanh trên trang chủ (giống mục "Chọn nhanh" của các trang bán bánh). */
-enum class QuickFilter(val label: String) { BEST("Bán chạy"), UNDER_300("Dưới 300k"), FAVORITE("Đã lưu") }
+enum class QuickFilter(val label: String) { BEST("Tiệm gợi ý"), UNDER_300("Dưới 300k"), FAVORITE("Đã lưu") }
 
 /** Thứ tự danh sách bánh. */
-enum class SortBy(val label: String) { SOLD("Bán chạy nhất"), NEW("Mới nhất"), PRICE_UP("Giá thấp đến cao"), PRICE_DOWN("Giá cao đến thấp") }
+enum class SortBy(val label: String) { PICK("Tiệm gợi ý"), NEW("Mới nhất"), PRICE_UP("Giá thấp đến cao"), PRICE_DOWN("Giá cao đến thấp") }
 
 /** Khoảng giá (tính theo giá thấp nhất của món), [max] không tính vào khoảng. */
 enum class PriceRange(val label: String, val min: Long, val max: Long) {
@@ -133,11 +136,11 @@ data class HomeUiState(
     val selectedCategory: String = ALL,
     val query: String = "",
     val quick: QuickFilter? = null,
-    val sort: SortBy = SortBy.SOLD,
+    val sort: SortBy = SortBy.PICK,
     val price: PriceRange = PriceRange.ANY,
     val favorites: Set<String> = emptySet(),
-    /** 3 mẫu bán nhiều nhất, tính từ số đã bán */
-    val bestIds: Set<String> = emptySet(),
+    /** Điểm trung bình và số lượt từ đánh giá thật của khách; món chưa có đánh giá thì không có trong bảng */
+    val ratings: Map<String, Pair<Double, Int>> = emptyMap(),
     val products: List<Product> = emptyList(),
     /** true cho tới khi nhận được dữ liệu lần đầu (hiện khung chờ nhấp nháy) */
     val loading: Boolean = false,
@@ -151,7 +154,7 @@ fun HomeScreen(
     onPromos: () -> Unit = {}, // lối vào màn Ưu đãi (nút nổi "Nhận voucher")
     contentPadding: PaddingValues,
 ) {
-    val vm = appViewModel { HomeViewModel(it.catalog, it.auth, it.favorites, it.cart, it.orders) }
+    val vm = appViewModel { HomeViewModel(it.catalog, it.auth, it.favorites, it.cart, it.orders, it.reviews) }
     val s by vm.state.collectAsStateWithLifecycle()
     val c = Bakery.colors
     val season = remember { Season.of() }
@@ -206,7 +209,7 @@ fun HomeScreen(
         }
         item(span = full) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                PickerChip("Sắp xếp", s.sort.label, s.sort != SortBy.SOLD, SortBy.entries.map { it.label }, s.sort.ordinal) { vm.setSort(SortBy.entries[it]) }
+                PickerChip("Sắp xếp", s.sort.label, s.sort != SortBy.PICK, SortBy.entries.map { it.label }, s.sort.ordinal) { vm.setSort(SortBy.entries[it]) }
                 PickerChip("Khoảng giá", s.price.label, s.price != PriceRange.ANY, PriceRange.entries.map { it.label }, s.price.ordinal) { vm.setPrice(PriceRange.entries[it]) }
             }
         }
@@ -220,7 +223,7 @@ fun HomeScreen(
             })
         }
         itemsIndexed(s.products, key = { _, p -> p.id }) { i, p ->
-            ProductCard(i, p, s.categories.firstOrNull { it.id == p.categoryId }?.label.orEmpty(), p.id in s.favorites, p.id in s.bestIds,
+            ProductCard(i, p, s.categories.firstOrNull { it.id == p.categoryId }?.label.orEmpty(), p.id in s.favorites, s.ratings[p.id],
                 onFavorite = { vm.toggleFavorite(p.id) }) { onOpenProduct(p.id) }
         }
         // Số mẫu lẻ: lấp ô trống cuối lưới bằng thẻ mời đặt riêng
@@ -276,14 +279,13 @@ private fun HomeTopBar(season: Season, cartCount: Int, pendingQuotes: Int, onOpe
     Box(Modifier.fillMaxWidth().background(c.surface).then(modifier)) {
         Column {
             Row(Modifier.padding(start = 18.dp, end = 18.dp, top = 2.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-                // Logo tiệm (bánh đồng hồ 5 giờ + chữ), bản ngang cho nền sáng
                 Image(painterResource(vn.nguyenbao.bakery.R.drawable.logo_full), "Nguyên Bảo Bakery",
-                    Modifier.height(42.dp))
+                    Modifier.height(48.dp))
                 Spacer(Modifier.weight(1f))
                 // Giỏ hàng (số món đang có) và Đơn hàng (số báo giá chờ chốt) ngay trên đầu trang
                 TopBarIcon(Ico.Cart, if (cartCount > 0) "Giỏ hàng, $cartCount món" else "Giỏ hàng", cartCount, onOpenCart)
                 Spacer(Modifier.width(8.dp))
-                TopBarIcon(Ico.Receipt, if (pendingQuotes > 0) "Đơn hàng, $pendingQuotes báo giá chờ chốt" else "Đơn hàng", pendingQuotes, onOpenOrders)
+                TopBarIcon(Ico.Receipt, if (pendingQuotes > 0) "Đơn hàng, $pendingQuotes đơn chờ bạn" else "Đơn hàng", pendingQuotes, onOpenOrders)
             }
             SeasonEdge(season, Modifier.fillMaxWidth().height(12.dp))
         }
@@ -336,7 +338,7 @@ private fun CustomPromoCard(onClick: () -> Unit) {
 }
 
 @Composable
-private fun ProductCard(index: Int, p: Product, categoryLabel: String, favorite: Boolean, best: Boolean, onFavorite: () -> Unit, onClick: () -> Unit) {
+private fun ProductCard(index: Int, p: Product, categoryLabel: String, favorite: Boolean, rating: Pair<Double, Int>?, onFavorite: () -> Unit, onClick: () -> Unit) {
     val c = Bakery.colors
     // Góc dưới bo nhỏ để vùng bấm không cắt mất chữ giá/điểm ở hai góc dưới
     val interaction = remember { MutableInteractionSource() }
@@ -344,12 +346,12 @@ private fun ProductCard(index: Int, p: Product, categoryLabel: String, favorite:
         .border(1.dp, c.border, RoundedCornerShape(16.dp, 16.dp, 6.dp, 6.dp))
         .clickable(interactionSource = interaction, indication = LocalIndication.current, onClick = onClick)) {
         Box(Modifier.fillMaxWidth().height(160.dp)) {
-            ProductImage(p, Modifier.fillMaxSize())
+            ProductImage(p, Modifier.fillMaxSize().alpha(if (p.available) 1f else .55f))
             // Nhãn hashtag kiểu LayerZ
-            // Nhãn "Bán chạy" trên dải ruy băng vẽ tay
-            if (best) Box(Modifier.padding(top = 8.dp, start = 4.dp).size(92.dp, 28.dp), contentAlignment = Alignment.Center) {
+            // Nhãn "Tiệm gợi ý" trên dải ruy băng vẽ tay: quản trị chọn, không phải số liệu bán
+            if (p.bestSeller && p.available) Box(Modifier.padding(top = 8.dp, start = 4.dp).size(92.dp, 28.dp), contentAlignment = Alignment.Center) {
                 Image(painterResource(vn.nguyenbao.bakery.R.drawable.deco_ribbon), null, Modifier.matchParentSize(), contentScale = ContentScale.FillBounds)
-                Text("Bán chạy", style = Bakery.type.muted.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold), color = Color.White,
+                Text("Tiệm gợi ý", style = Bakery.type.muted.copy(fontSize = 11.sp, fontWeight = FontWeight.SemiBold), color = Color.White,
                     modifier = Modifier.padding(bottom = 2.dp))
             }
             Box(
@@ -363,12 +365,14 @@ private fun ProductCard(index: Int, p: Product, categoryLabel: String, favorite:
         }
         Column(Modifier.padding(start = 10.dp, end = 10.dp, top = 8.dp, bottom = 10.dp)) {
             Text(p.name, style = Bakery.type.title, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            // Điểm và số đã bán cùng một hàng, giá đứng riêng để không bị cắt chữ đơn vị
-            Row(Modifier.fillMaxWidth().padding(top = 2.dp), verticalAlignment = Alignment.CenterVertically) {
-                Rating(p.rating)
-                Spacer(Modifier.weight(1f))
-                Text("Đã bán ${p.sold}", style = Bakery.type.muted.copy(fontSize = 10.5.sp), color = c.muted, maxLines = 1, softWrap = false,
-                    modifier = Modifier.clip(BakeryShapes.pill).background(c.soft).padding(horizontal = 6.dp, vertical = 2.dp))
+            // Chỉ hiện điểm khi có đánh giá thật
+            Row(Modifier.fillMaxWidth().padding(top = 2.dp).heightIn(min = 18.dp), verticalAlignment = Alignment.CenterVertically) {
+                when {
+                    !p.available -> Text("Tạm hết", style = Bakery.type.muted.copy(fontWeight = FontWeight.SemiBold), color = c.warn)
+                    rating != null -> { Rating(rating.first); Text(" (${rating.second})", style = Bakery.type.muted, color = c.muted) }
+                    p.leadHours > 2 -> Text("Đặt trước ${p.leadHours} giờ", style = Bakery.type.muted, color = c.muted)
+                    else -> Ellipsis(categoryLabel, Bakery.type.muted, c.muted)
+                }
             }
             Box(Modifier.padding(top = 6.dp)) { PriceLabel(p, 14f, color = c.accentInk) }
         }

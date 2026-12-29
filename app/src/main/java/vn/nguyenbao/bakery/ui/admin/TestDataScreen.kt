@@ -28,6 +28,7 @@ import vn.nguyenbao.bakery.ui.components.OutlineButton
 import vn.nguyenbao.bakery.ui.components.PrimaryButton
 import vn.nguyenbao.bakery.ui.components.TopNav
 import vn.nguyenbao.bakery.ui.theme.Bakery
+import vn.nguyenbao.bakery.ui.theme.Boxed
 
 class TestDataViewModel(private val repo: TestDataRepository) : ViewModel() {
     var count by mutableStateOf<TestDataCount?>(null); private set
@@ -63,12 +64,12 @@ class TestDataViewModel(private val repo: TestDataRepository) : ViewModel() {
 fun TestDataScreen(onBack: () -> Unit, onMessage: (String) -> Unit) {
     val vm = appViewModel { TestDataViewModel(it.testData) }
     val c = Bakery.colors
-    Column(Modifier.fillMaxSize().background(c.background)) {
+    Column(Modifier.fillMaxSize().background(c.surface)) {
         TopNav("Dữ liệu thử nghiệm", onBack, Modifier.statusBarsPadding())
         Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Bánh, đơn và khách giả để kiểm thử. Khách mở app sẽ thấy các bánh thử này, và doanh thu có tính đơn thử. Gỡ ra khi tiệm bán thật.",
                 style = Bakery.type.body, color = c.muted)
-            BakeryCard {
+            Boxed { BakeryCard {
                 Text("Đang có", style = Bakery.type.title, modifier = Modifier.padding(bottom = 6.dp))
                 val n = vm.count
                 if (vm.error.isNotBlank()) {
@@ -81,7 +82,7 @@ fun TestDataScreen(onBack: () -> Unit, onMessage: (String) -> Unit) {
                     KeyValue("Đơn thử", show(n?.orders))
                     KeyValue("Khách thử", show(n?.customers))
                 }
-            }
+            } }
             PrimaryButton(if (vm.count?.any == true) "Nạp lại từ đầu" else "Nạp dữ liệu thử", { vm.load(onMessage) }, Modifier.fillMaxWidth(), loading = vm.busy)
             if (vm.count?.any == true) OutlineButton("Gỡ dữ liệu thử", { vm.confirmClear = true }, Modifier.fillMaxWidth(), enabled = !vm.busy)
             Text("Thực đơn, đơn hàng và khách thật giữ nguyên.", style = Bakery.type.muted, color = c.muted)

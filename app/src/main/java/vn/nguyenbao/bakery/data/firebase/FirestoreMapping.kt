@@ -1,5 +1,19 @@
 package vn.nguyenbao.bakery.data.firebase
 
+import vn.nguyenbao.bakery.domain.model.ContactWay
+import vn.nguyenbao.bakery.domain.model.Proposal
+import vn.nguyenbao.bakery.domain.model.CakeDeal
+import vn.nguyenbao.bakery.domain.model.Brief
+import vn.nguyenbao.bakery.domain.model.LogEntry
+import vn.nguyenbao.bakery.domain.model.LogType
+import vn.nguyenbao.bakery.domain.model.MoneyMethod
+import vn.nguyenbao.bakery.domain.model.Pricing
+import vn.nguyenbao.bakery.domain.model.ProductChange
+import vn.nguyenbao.bakery.domain.model.ProductPrivate
+import vn.nguyenbao.bakery.domain.model.ProductStatus
+import vn.nguyenbao.bakery.domain.model.QuoteItem
+import vn.nguyenbao.bakery.domain.model.Side
+
 import vn.nguyenbao.bakery.domain.model.ChatMessage
 import vn.nguyenbao.bakery.domain.model.ChatSession
 import vn.nguyenbao.bakery.domain.model.ProductSuggestion
@@ -32,9 +46,11 @@ import vn.nguyenbao.bakery.domain.model.UserProfile
  * Cấu trúc dữ liệu:
  *   users/{uid}          name, email, phone, address, role
  *   categories/{id}      label, imageKey, order
- *   products/{id}        name, categoryId, price, sized, unit, description, rating, sold,
- *                        bestSeller, imageKey, imageUrl, available, ingredients, createdAt
- *   orders/{id}          userId, customerName, ..., status, lines[], custom{}
+ *   products/{id}        name, sku, categoryId, price, status, sized, unit, description, bestSeller, imageKey, imageUrl,
+ *                        ingredients, allergens[], storage, leadHours, dailyLimit, createdAt, updatedAt
+ *   productPrivate/{id}  cost, note, history[]   (chỉ quản trị)
+ *   orders/{id}          userId, customerName, ..., status, lines[], custom{}, quoteItems[],
+ *                        received, refundDue, refunded, log[]   (sổ ghi chỉ thêm)
  *   chats/{uid}/sessions/{id}   title, createdAt, updatedAt, messages[]   (lịch sử tư vấn)
  *   counters/orders      nextOrder, nextCustom   (cấp mã đơn DHxxxx / YC0xxx)
  */
@@ -44,6 +60,7 @@ object Col {
     const val CATEGORIES = "categories"
     const val PRODUCTS = "products"
     const val ORDERS = "orders"
+    const val PRODUCT_PRIVATE = "productPrivate"
     const val COUNTERS = "counters"
     const val SETTINGS = "settings"
     const val REVIEWS = "reviews"
@@ -65,29 +82,55 @@ fun DocumentSnapshot.toUser(): UserProfile = UserProfile(
     },
     isGuest = getBoolean("isGuest") ?: false,
     blocked = getBoolean("blocked") ?: false,
-    createdAt = long("createdAt"),
+    createdAt = long("createdAt"), termsVersion = str("termsVersion"), termsAt = long("termsAt"),
+    remindOk = getBoolean("remindOk") ?: false,
 )
 
 fun SavedAddress.toMap(): Map<String, Any> = mapOf("label" to label, "receiver" to receiver, "phone" to phone, "address" to address)
 
-fun DocumentSnapshot.toCategory(): Category = Category(id, str("label"), str("imageKey"), long("order").toInt())
+fun DocumentSnapshot.toCategory(): Category = Category(id, str("label"), str("imageKey"), long("order").toInt(), str("description"), getBoolean("hidden") ?: false)
 
-fun Category.toMap(): Map<String, Any> = mapOf("label" to label, "imageKey" to imageKey, "order" to order)
+fun Category.toMap(): Map<String, Any> = mapOf("label" to label, "imageKey" to imageKey, "order" to order,
+    "description" to description, "hidden" to hidden)
 
 fun DocumentSnapshot.toProduct(): Product = Product(
     id = id, name = str("name"), categoryId = str("categoryId"), price = long("price"),
     sized = getBoolean("sized") ?: false, unit = str("unit"), description = str("description"),
-    rating = getDouble("rating") ?: 5.0, sold = long("sold").toInt(), bestSeller = getBoolean("bestSeller") ?: false,
-    imageKey = str("imageKey"), imageUrl = str("imageUrl"), available = getBoolean("available") ?: true,
-    ingredients = str("ingredients"), createdAt = long("createdAt"),
+    bestSeller = getBoolean("bestSeller") ?: false,
+    imageKey = str("imageKey"), imageUrl = str("imageUrl"), 
+    // Món lưu từ bản cũ chỉ có cờ available
+    status = runCatching { ProductStatus.valueOf(str("status")) }.getOrElse { if (getBoolean("available") != false) ProductStatus.SELLING else ProductStatus.STOPPED },
+    ingredients = str("ingredients"), createdAt = long("createdAt"), sku = str("sku"),
+    allergens = (get("allergens") as? List<*>).orEmpty().filterIsInstance<String>(), allergensChecked = getBoolean("allergensChecked") ?: false,
+    storage = str("storage"), leadHours = long("leadHours").toInt(), dailyLimit = long("dailyLimit").toInt(), updatedAt = long("updatedAt"),
 )
 
 fun Product.toMap(): Map<String, Any> = mapOf(
     "name" to name, "categoryId" to categoryId, "price" to price, "sized" to sized, "unit" to unit,
-    "description" to description, "rating" to rating, "sold" to sold, "bestSeller" to bestSeller,
+    "description" to description, "bestSeller" to bestSeller,
     "imageKey" to imageKey, "imageUrl" to imageUrl, "available" to available,
-    "ingredients" to ingredients, "createdAt" to createdAt,
+    "ingredients" to ingredients, "createdAt" to createdAt, "status" to status.name, "sku" to sku, "allergens" to allergens,
+    "allergensChecked" to allergensChecked, "storage" to storage, "leadHours" to leadHours, "dailyLimit" to dailyLimit, "updatedAt" to updatedAt,
 )
+
+fun ProductChange.toMap(): Map<String, Any> = mapOf("at" to at, "by" to by, "field" to field, "from" to from, "to" to to, "reason" to reason)
+
+fun DocumentSnapshot.toProductPrivate(): ProductPrivate = ProductPrivate(id, long("cost"), str("note"),
+    (get("history") as? List<*>).orEmpty().mapNotNull { it as? Map<*, *> }.map {
+        ProductChange(it.long("at"), it.str("by"), it.str("field"), it.str("from"), it.str("to"), it.str("reason"))
+    })
+
+fun LogEntry.toMap(): Map<String, Any> = mapOf(
+    "at" to at, "type" to type.name, "by" to side.key, "uid" to uid, "name" to name, "text" to text,
+    "amount" to amount, "method" to method?.name.orEmpty(), "ref" to ref,
+)
+
+private fun Map<*, *>.toLogEntry(): LogEntry? {
+    // Loại dòng lạ (từ bản app mới hơn) thì bỏ qua khi hiện, không làm hỏng màn hình
+    val type = runCatching { LogType.valueOf(str("type")) }.getOrNull() ?: return null
+    return LogEntry(long("at"), type, if (str("by") == Side.SHOP.key) Side.SHOP else Side.CUSTOMER, str("uid"), str("name"), str("text"),
+        long("amount"), runCatching { MoneyMethod.valueOf(str("method")) }.getOrNull(), str("ref"))
+}
 
 fun OrderLine.toMap(): Map<String, Any> = mapOf(
     "productId" to productId, "name" to name, "option" to option, "quantity" to quantity,
@@ -96,17 +139,37 @@ fun OrderLine.toMap(): Map<String, Any> = mapOf(
 
 fun CustomSpec.toMap(): Map<String, Any> = mapOf(
     "size" to size, "tiers" to tiers, "base" to base, "filling" to filling, "color" to color,
-    "cakeText" to cakeText, "budget" to budget, "referenceImageUrl" to referenceImageUrl,
+    "cakeText" to cakeText, "budget" to budget, "referenceImageUrl" to referenceImageUrl, "aiImageUrl" to aiImageUrl,
 )
 
+fun Brief.toMap(): Map<String, Any> = mapOf("occasion" to occasion, "people" to people, "allergy" to allergy, "contact" to contact.name, "story" to story)
+private fun Map<*, *>.toBrief() = Brief(str("occasion"), str("people"), str("allergy"),
+    runCatching { ContactWay.valueOf(str("contact")) }.getOrDefault(ContactWay.APP), str("story"))
+
+private fun CakeDeal.toMap(): Map<String, Any> = mapOf("cake" to cake, "cakeText" to cakeText, "avoid" to avoid)
+private fun Map<*, *>.toDeal() = CakeDeal(str("cake"), str("cakeText"), str("avoid"))
+private fun List<QuoteItem>.toMaps() = map { mapOf("label" to it.label, "amount" to it.amount) }
+private fun Any?.toItems() = (this as? List<*>).orEmpty().mapNotNull { it as? Map<*, *> }.map { QuoteItem(it.str("label"), it.long("amount")) }
+
+private fun Proposal.toMap(): Map<String, Any> = mapOf("no" to no, "deal" to deal.toMap(), "receiveAt" to receiveAt, "address" to address,
+    "items" to items.toMaps(), "subtotal" to subtotal, "shippingFee" to shippingFee, "total" to total, "note" to note)
+private fun Map<*, *>.toProposal() = Proposal(long("no").toInt(), (this["deal"] as? Map<*, *>)?.toDeal() ?: CakeDeal(""), long("receiveAt"), str("address"),
+    this["items"].toItems(), long("subtotal"), long("shippingFee"), long("total"), str("note"))
+
 fun Order.toMap(): Map<String, Any> = buildMap {
+    brief?.let { put("brief", it.toMap()) }; deal?.let { put("deal", it.toMap()) }; put("talk", talk)
+    // Không có đề nghị thì ghi map rỗng, để lúc rút hoặc trả lời xong là xoá sạch được
+    put("proposal", proposal?.toMap() ?: emptyMap<String, Any>())
     put("userId", userId); put("customerName", customerName); put("customerPhone", customerPhone)
     put("isCustom", isCustom); put("lines", lines.map { it.toMap() }); custom?.let { put("custom", it.toMap()) }
     put("imageKey", imageKey); put("status", status.name); put("subtotal", subtotal); put("shippingFee", shippingFee); put("discount", discount)
     put("total", total); put("delivery", delivery.name); put("address", address); put("payment", payment.name)
     put("receiveAt", receiveAt); put("createdAt", createdAt); put("completedAt", completedAt)
     put("note", note); put("quoteNote", quoteNote)
-    put("depositPaid", depositPaid); put("paid", paid); put("cancelReason", cancelReason); put("cancelledBy", cancelledBy)
+    put("depositPaid", received > 0); put("paid", paid)
+    put("received", received); put("refundDue", refundDue); put("refunded", refunded); put("log", log.map { it.toMap() })
+    put("quoteItems", quoteItems.toMaps()); put("quoteUntil", quoteUntil); put("quoteNo", quoteNo)
+    put("cancelReason", cancelReason); put("cancelledBy", cancelledBy)
 }
 
 fun DocumentSnapshot.toOrder(): Order {
@@ -116,7 +179,7 @@ fun DocumentSnapshot.toOrder(): Order {
     }
     val custom = (get("custom") as? Map<*, *>)?.let {
         CustomSpec(it.str("size"), it.str("tiers"), it.str("base"), it.str("filling"), it.str("color"),
-            it.str("cakeText"), it.str("budget"), it.str("referenceImageUrl"))
+            it.str("cakeText"), it.str("budget"), it.str("referenceImageUrl"), it.str("aiImageUrl"))
     }
     return Order(
         id = id, userId = str("userId"), customerName = str("customerName"), customerPhone = str("customerPhone"),
@@ -128,7 +191,15 @@ fun DocumentSnapshot.toOrder(): Order {
         payment = runCatching { PaymentMethod.valueOf(str("payment")) }.getOrDefault(PaymentMethod.COD),
         receiveAt = long("receiveAt"), createdAt = long("createdAt"), completedAt = long("completedAt"),
         note = str("note"), quoteNote = str("quoteNote"),
-        depositPaid = getBoolean("depositPaid") ?: false, paid = getBoolean("paid") ?: false, cancelReason = str("cancelReason"), cancelledBy = str("cancelledBy"),
+        quoteItems = get("quoteItems").toItems(),
+        brief = (get("brief") as? Map<*, *>)?.toBrief(), deal = (get("deal") as? Map<*, *>)?.toDeal(), talk = long("talk").toInt(),
+        proposal = (get("proposal") as? Map<*, *>)?.takeIf { it.isNotEmpty() }?.toProposal(),
+        quoteUntil = long("quoteUntil"), quoteNo = long("quoteNo").toInt(),
+        // Đơn từ bản cũ chỉ đánh dấu đã cọc / đã thu đủ: đổi sang số tiền tương ứng
+        received = getLong("received") ?: when { getBoolean("paid") == true -> long("total"); getBoolean("depositPaid") == true -> Pricing.deposit(long("total")); else -> 0L },
+        refundDue = getLong("refundDue") ?: if (str("status") == "CANCELLED" && getBoolean("depositPaid") == true) Pricing.deposit(long("total")) else 0L,
+        refunded = long("refunded"), log = (get("log") as? List<*>).orEmpty().mapNotNull { (it as? Map<*, *>)?.toLogEntry() },
+        cancelReason = str("cancelReason"), cancelledBy = str("cancelledBy"),
     )
 }
 
@@ -142,6 +213,7 @@ fun DocumentSnapshot.toSettings(): ShopSettings = ShopSettings().let { d ->
         bankBin = getString("bankBin") ?: d.bankBin, bankName = getString("bankName") ?: d.bankName,
         bankAccount = str("bankAccount"), bankOwner = str("bankOwner"),
         acceptingOrders = getBoolean("acceptingOrders") ?: true, notice = str("notice"),
+        legalName = str("legalName"), ownerName = str("ownerName"), businessNo = str("businessNo"), foodCert = str("foodCert"), email = str("email"),
     )
 }
 
@@ -149,6 +221,7 @@ fun ShopSettings.toMap(): Map<String, Any> = mapOf(
     "phone" to phone, "address" to address, "shippingFee" to shippingFee, "freeShipFrom" to freeShipFrom,
     "openHours" to openHours, "bankBin" to bankBin, "bankName" to bankName, "bankAccount" to bankAccount,
     "bankOwner" to bankOwner, "acceptingOrders" to acceptingOrders, "notice" to notice,
+    "legalName" to legalName, "ownerName" to ownerName, "businessNo" to businessNo, "foodCert" to foodCert, "email" to email,
 )
 
 fun DocumentSnapshot.toReview(): Review = Review(

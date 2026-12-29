@@ -21,9 +21,10 @@ object TimeUtil {
     fun toMillis(date: LocalDate, time: LocalTime): Long = date.atTime(time).atZone(zone).toInstant().toEpochMilli()
     fun dateOf(millis: Long): LocalDate = toDateTime(millis).toLocalDate()
 
-    fun dayLabel(date: LocalDate): String = when (date) {
-        today() -> "Hôm nay"
-        today().plusDays(1) -> "Mai " + date.format(dm)
+    fun dayLabel(date: LocalDate): String = when {
+        date == today() -> "Hôm nay"
+        date == today().plusDays(1) -> "Mai " + date.format(dm)
+        date.year != today().year && kotlin.math.abs(java.time.temporal.ChronoUnit.DAYS.between(date, today())) > 60 -> date.format(DateTimeFormatter.ofPattern("dd/MM/yyyy"))
         else -> date.format(dm)
     }
 
@@ -49,8 +50,8 @@ object TimeUtil {
      * Các khung giờ nhận cho đơn có sẵn: khung sớm nhất cách hiện tại ít nhất 2 giờ.
      * Các khung đều nằm trong giờ mở cửa của tiệm.
      */
-    fun pickupSlots(nowMillis: Long = now()): List<Long> {
-        val earliest = toDateTime(nowMillis).plusHours(2)
+    fun pickupSlots(nowMillis: Long = now(), leadHours: Int = 2): List<Long> {
+        val earliest = toDateTime(nowMillis).plusHours(maxOf(leadHours, 2).toLong())
         val candidates = listOf(10, 14, 17, 19).map { LocalTime.of(it, 0) }
         val result = mutableListOf<Long>()
         var day = earliest.toLocalDate()

@@ -78,6 +78,29 @@ object BakeryShapes {
 val LocalBakeryColors = staticCompositionLocalOf { BakeryColors() }
 val LocalBakeryType = staticCompositionLocalOf { BakeryType() }
 
+/** true ở phía quản trị: không hoạ tiết mùa, không hình vẽ, không chuyển động trang trí */
+val LocalPlain = staticCompositionLocalOf { false }
+
+/** true trong trang trải phẳng của quản trị: thẻ thành mục liền mép, ngăn nhau bằng đường kẻ, không hộp trong hộp */
+val LocalFlat = staticCompositionLocalOf { false }
+
+/** Màu và chữ cho phía quản trị: nền xám nhạt, thẻ trắng, chữ không chân, số thẳng cột. */
+private val AdminColors = BakeryColors(background = Color(0xFFF5F5F4), surface = Color.White, text = Color(0xFF1F1C1A), muted = Color(0xFF66605B),
+    border = Color(0xFFE2E0DD), soft = Color(0xFFECEAE8))
+private val AdminType = BakeryType().let { t ->
+    fun TextStyle.plain() = copy(fontFamily = BodyFont, fontWeight = FontWeight.SemiBold, fontFeatureSettings = "tnum")
+    t.copy(display = t.display.plain().copy(fontSize = 22.sp), h1 = t.h1.plain().copy(fontSize = 20.sp), h2 = t.h2.plain().copy(fontSize = 16.sp),
+        title = t.title.copy(fontFeatureSettings = "tnum"), body = t.body.copy(fontFeatureSettings = "tnum"), price = t.price.copy(fontFeatureSettings = "tnum"))
+}
+
+/** Trang dùng chung với phía khách (tài khoản, chính sách) vẫn giữ thẻ khi mở từ quản trị */
+@Composable
+fun Boxed(content: @Composable () -> Unit) = CompositionLocalProvider(LocalFlat provides false, content = content)
+
+@Composable
+fun AdminTheme(content: @Composable () -> Unit) =
+    CompositionLocalProvider(LocalPlain provides true, LocalFlat provides true, LocalBakeryColors provides AdminColors, LocalBakeryType provides AdminType, content = content)
+
 /** Truy cập nhanh: Bakery.colors.primary, Bakery.type.h1 */
 object Bakery {
     val colors: BakeryColors @Composable get() = LocalBakeryColors.current

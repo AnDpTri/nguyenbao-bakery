@@ -1,5 +1,8 @@
 package vn.nguyenbao.bakery.ui.custom
 
+import vn.nguyenbao.bakery.ui.orders.BriefState
+import vn.nguyenbao.bakery.domain.model.ContactWay
+import vn.nguyenbao.bakery.domain.model.Shop
 import kotlinx.coroutines.withContext
 
 import kotlinx.coroutines.Dispatchers
@@ -254,6 +257,9 @@ class CustomOrderViewModel(private val auth: AuthRepository, private val orders:
         f.color?.let { color = it }; f.cakeText?.let { cakeText = it.ifBlank { "Không" } }; f.date?.let { date = it }
         f.time?.let { time = it }; f.delivery?.let { delivery = it }; f.address?.let { address = it }
         f.budget?.let { budget = it }; f.note?.let { note = it }
+        f.occasion?.let { brief.occasion = it }; f.contact?.let { brief.contact = it }
+        (f.people ?: f.size?.let { listOf("6–8 người", "8–10 người", "12–14 người", "Trên 15 người")[it] })?.let { brief.people = it }
+        f.allergy?.let { if (it == BriefState.NONE) brief.allergic = 0 else { brief.allergic = 1; brief.avoid = it } }
     }
 
     // ----- AI điền giúp -----
@@ -276,13 +282,14 @@ class CustomOrderViewModel(private val auth: AuthRepository, private val orders:
         }
     }
     var error by mutableStateOf<String?>(null); private set
+    val brief = BriefState()
 
-    val estimate get() = Pricing.customEstimate(size, tiers)
 
     fun next() {
         error = null
         if (step == 0 && cakeText.isBlank()) { error = "Nhập chữ muốn viết lên bánh, hoặc gõ \"Không\" nếu không cần chữ."; return }
         if (step == 1 && delivery == DeliveryMethod.SHIP && address.trim().length < 6) { error = "Nhập địa chỉ giao bánh."; return }
+        if (step == 1) brief.problem?.let { error = it; return }
         step = (step + 1).coerceAtMost(2)
     }
 
@@ -297,13 +304,20 @@ class CustomOrderViewModel(private val auth: AuthRepository, private val orders:
 
     fun submit(onDone: (String) -> Unit) {
         val user = auth.currentUser.value ?: return
+        error = when {
+            user.blocked -> "Tài khoản đang tạm khoá đặt hàng. Bạn gọi tiệm ${Shop.settings.phone} để được hỗ trợ."
+            !Shop.settings.acceptingOrders -> Shop.settings.notice.ifBlank { "Tiệm đang tạm ngừng nhận đơn, bạn quay lại sau nhé." }
+            user.phone.isBlank() && brief.contact != ContactWay.APP -> "Tài khoản chưa có số điện thoại. Bạn thêm số trong mục Tài khoản, hoặc chọn nhắn trong app."
+            else -> brief.problem
+        }
+        if (error != null) return
         submitting = true
         val parts = ShopConfig.customTimes[time].split(":").map(String::toInt)
         val receiveAt = TimeUtil.toMillis(dates[date], LocalTime.of(parts[0], parts[1]))
         viewModelScope.launch {
             orders.submitCustomRequest(user, NewCustomRequest(
-                spec(), delivery, if (delivery == DeliveryMethod.SHIP) address.trim() else ShopConfig.SHOP_ADDRESS,
-                receiveAt, note.trim(), referenceImage?.toString(),
+                spec(), delivery, if (delivery == DeliveryMethod.SHIP) address.trim() else Shop.settings.address,
+                receiveAt, note.trim(), referenceImage?.toString(), brief.toBrief(), aiImage = aiImage,
             )).onSuccess { onDone(it) }.onFailure { error = it.message }
             submitting = false
         }

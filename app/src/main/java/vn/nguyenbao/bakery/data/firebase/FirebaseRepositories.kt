@@ -1,11 +1,28 @@
 package vn.nguyenbao.bakery.data.firebase
 
+import vn.nguyenbao.bakery.domain.model.orderFromContact
+import vn.nguyenbao.bakery.domain.model.DeliveryMethod
+import vn.nguyenbao.bakery.domain.model.Contact
+import vn.nguyenbao.bakery.domain.repository.toOrder
+import vn.nguyenbao.bakery.data.notify.Push
+import com.google.firebase.firestore.FieldValue
+import vn.nguyenbao.bakery.domain.model.Actor
+import vn.nguyenbao.bakery.domain.model.OrderAction
+import vn.nguyenbao.bakery.domain.model.OrderFlow
+import vn.nguyenbao.bakery.domain.model.Policies
+import vn.nguyenbao.bakery.domain.model.ProductEdit
+import vn.nguyenbao.bakery.domain.model.ProductPrivate
+import vn.nguyenbao.bakery.domain.model.ProductRules
+import vn.nguyenbao.bakery.domain.model.ProductStatus
+import vn.nguyenbao.bakery.domain.model.placedEntry
+
 import com.google.firebase.firestore.Source
 import vn.nguyenbao.bakery.domain.model.SavedAddress
 
 import com.google.firebase.auth.GoogleAuthProvider
 
 import com.google.firebase.auth.FirebaseUser
+import com.google.firebase.messaging.FirebaseMessaging
 
 import com.google.firebase.auth.FacebookAuthProvider
 
@@ -72,7 +89,7 @@ internal fun Throwable.friendly(): Throwable = IllegalStateException(
     }, this,
 )
 
-private inline fun <T> attempt(block: () -> T): Result<T> =
+internal inline fun <T> attempt(block: () -> T): Result<T> =
     try { Result.success(block()) } catch (e: Exception) { Result.failure(e.friendly()) }
 
 // ======================================================================
@@ -93,6 +110,8 @@ class FirebaseAuthRepository(
             profileListener?.remove(); profileListener = null
             val fu = a.currentUser
             if (fu == null) { _current.value = null; _restoring.value = false; return@addAuthStateListener }
+            val demo = DemoLogin.role
+            if (demo != null && fu.isAnonymous) { _current.value = DemoLogin.profile(demo, fu.uid); _restoring.value = false; return@addAuthStateListener }
             // Lắng nghe hồ sơ để vai trò (role) cập nhật ngay khi quản trị đổi trên Firestore
             profileListener = db.collection(Col.USERS).document(fu.uid).addSnapshotListener { snap, _ ->
                 _current.value = if (snap != null && snap.exists()) snap.toUser()
@@ -115,7 +134,8 @@ class FirebaseAuthRepository(
         val profile = UserProfile(uid, name.trim(), email.trim(), phone.trim(), role = Role.CUSTOMER)
         db.collection(Col.USERS).document(uid).set(
             mapOf("name" to profile.name, "email" to profile.email, "phone" to profile.phone,
-                "address" to "", "role" to Role.CUSTOMER.name, "createdAt" to TimeUtil.now()),
+                "address" to "", "role" to Role.CUSTOMER.name, "createdAt" to TimeUtil.now(),
+                "termsVersion" to Policies.VERSION, "termsAt" to TimeUtil.now()),
         ).await()
         profile.also { _current.value = it }
     }
@@ -125,7 +145,7 @@ class FirebaseAuthRepository(
     }
 
     override suspend fun updateProfile(name: String, phone: String, address: String): Result<Unit> = attempt {
-        val uid = auth.currentUser?.uid ?: error("Bạn chưa đăng nhập.")
+        val uid = ownUid()
         db.collection(Col.USERS).document(uid)
             .set(mapOf("name" to name.trim(), "phone" to phone.trim(), "address" to address.trim()), SetOptions.merge()).await()
         Unit
@@ -147,7 +167,20 @@ class FirebaseAuthRepository(
         ensureProfile(user, fromGuest = guest != null && guest.uid == user.uid)
     }
 
+    override suspend fun signInDemo(role: Role): Result<UserProfile> = attempt {
+        DemoLogin.role = role
+        try { DemoLogin.profile(role, auth.signInAnonymously().await().user!!.uid).also { _current.value = it } }
+        catch (e: Exception) { DemoLogin.role = null; throw e }
+    }
+
+    /** Tài khoản dùng thử là của chung, không sửa hồ sơ được */
+    private fun ownUid(): String {
+        if (_current.value?.isDemo == true) error("Đang dùng thử nên không sửa được hồ sơ.")
+        return auth.currentUser?.uid ?: error("Bạn chưa đăng nhập.")
+    }
+
     override suspend fun signInAsGuest(): Result<UserProfile> = attempt {
+        DemoLogin.role = null
         ensureProfile(auth.signInAnonymously().await().user!!)
     }
 
@@ -161,9 +194,14 @@ class FirebaseAuthRepository(
     }
 
     override suspend fun saveAddresses(list: List<SavedAddress>): Result<Unit> = attempt {
-        val uid = auth.currentUser?.uid ?: error("Bạn chưa đăng nhập.")
+        val uid = ownUid()
         db.collection(Col.USERS).document(uid).set(mapOf("addresses" to list.map { it.toMap() }), SetOptions.merge()).await()
         Unit
+    }
+
+    override suspend fun setRemindOk(ok: Boolean): Result<Unit> = attempt {
+        val uid = ownUid()
+        db.collection(Col.USERS).document(uid).update("remindOk", ok).await(); Unit
     }
 
     /** Tạo hồ sơ Firestore lần đầu đăng nhập bằng Google/Facebook/khách; đã có thì cập nhật cờ khách. */
@@ -173,7 +211,8 @@ class FirebaseAuthRepository(
         if (!snap.exists()) {
             ref.set(mapOf("name" to (fu.displayName ?: if (fu.isAnonymous) "Khách" else ""), "email" to fu.email.orEmpty(),
                 "phone" to fu.phoneNumber.orEmpty(), "address" to "", "role" to Role.CUSTOMER.name,
-                "isGuest" to fu.isAnonymous, "createdAt" to TimeUtil.now())).await()
+                "isGuest" to fu.isAnonymous, "createdAt" to TimeUtil.now(),
+                "termsVersion" to Policies.VERSION, "termsAt" to TimeUtil.now())).await()
         } else if (fromGuest || (snap.getBoolean("isGuest") == true && !fu.isAnonymous)) {
             // khách vừa nối Google/Facebook: điền tên, email từ tài khoản đó nếu đang trống
             val patch = mutableMapOf<String, Any>("isGuest" to false)
@@ -185,18 +224,19 @@ class FirebaseAuthRepository(
     }
 
     override suspend fun deleteAccount(): Result<Unit> = attempt {
-        val fu = auth.currentUser ?: error("Bạn chưa đăng nhập.")
+        ownUid(); val fu = auth.currentUser!!
         // Dữ liệu phải xoá khi còn đăng nhập (xoá tài khoản xong thì luật Firestore không cho xoá nữa).
         // Firebase chỉ cho xoá tài khoản khi vừa đăng nhập, nên kiểm tra trước để không xoá dở dang.
         val relogin = "Vì an toàn, bạn đăng xuất rồi đăng nhập lại, sau đó xoá tài khoản ngay."
         if (TimeUtil.now() - (fu.metadata?.lastSignInTimestamp ?: 0) > 4 * 60_000) error(relogin)
         val userRef = db.collection(Col.USERS).document(fu.uid)
         val profile = userRef.get().await().data
+        if (profile?.get("blocked") == true) error("Tài khoản đang bị tiệm tạm chặn. Bạn liên hệ tiệm để được xoá.")
         val chats = db.collection(Col.CHATS).document(fu.uid).collection(Col.SESSIONS)
         chats.get().await().documents.forEach { it.reference.delete().await() }
-        db.collection("promos").document(fu.uid).delete().await()
         profileListener?.remove(); profileListener = null
-        userRef.delete().await()
+        // Hồ sơ, ví ưu đãi và cuộc nhắn với tiệm phải xoá cùng một lần: luật không cho xoá riêng cuộc nhắn
+        db.batch().delete(db.collection("promos").document(fu.uid)).delete(db.collection("contacts").document(fu.uid)).delete(userRef).commit().await()
         try { fu.delete().await() } catch (e: Exception) {
             if (profile != null) runCatching { userRef.set(profile).await() } // chưa xoá được tài khoản thì trả lại hồ sơ
             if (e is com.google.firebase.auth.FirebaseAuthRecentLoginRequiredException) error(relogin) else throw e
@@ -207,6 +247,15 @@ class FirebaseAuthRepository(
     override val hasPassword: Boolean
         get() = auth.currentUser?.providerData.orEmpty().any { it.providerId == EmailAuthProvider.PROVIDER_ID }
 
+    override val emailVerified: Boolean get() = auth.currentUser?.isEmailVerified == true
+
+    override suspend fun sendEmailVerification(): Result<Unit> = attempt {
+        val fu = auth.currentUser ?: error("Bạn chưa đăng nhập.")
+        fu.reload().await()
+        if (!fu.isEmailVerified) { auth.setLanguageCode("vi"); fu.sendEmailVerification().await() }
+        Unit
+    }
+
     override suspend fun changePassword(current: String, new: String): Result<Unit> = attempt {
         val fu = auth.currentUser ?: error("Bạn chưa đăng nhập.")
         val email = fu.email ?: error("Tài khoản này không dùng mật khẩu.")
@@ -216,7 +265,12 @@ class FirebaseAuthRepository(
         Unit
     }
 
-    override fun signOut() { auth.signOut() }
+    override fun signOut() {
+        // Gỡ máy này khỏi danh sách nhận thông báo của tài khoản, phải làm trước khi mất quyền ghi
+        FirebaseMessaging.getInstance().deleteToken()
+        auth.signOut()
+        DemoLogin.role = null
+    }
 }
 
 // ======================================================================
@@ -235,21 +289,40 @@ class FirestoreCatalogRepository(
 
     override val products: Flow<List<Product>> = callbackFlow {
         val reg = db.collection(Col.PRODUCTS).addSnapshotListener { s, _ ->
-            if (s != null) trySend(s.documents.map { it.toProduct() }.sortedByDescending { it.sold })
+            if (s != null) trySend(s.documents.map { it.toProduct() }.sortedBy { it.name })
         }
         awaitClose { reg.remove() }
     }
 
-    override suspend fun saveProduct(product: Product): Result<Unit> = attempt {
-        db.collection(Col.PRODUCTS).document(product.id).set(product.toMap()).await(); Unit
+    override val privates: Flow<Map<String, ProductPrivate>> = callbackFlow {
+        val reg = db.collection(Col.PRODUCT_PRIVATE).addSnapshotListener { s, _ ->
+            if (s != null) trySend(s.documents.associate { it.id to it.toProductPrivate() })
+        }
+        awaitClose { reg.remove() }
     }
 
-    override suspend fun setAvailable(productId: String, available: Boolean): Result<Unit> = attempt {
-        db.collection(Col.PRODUCTS).document(productId).update("available", available).await(); Unit
+    override suspend fun saveProducts(edits: List<ProductEdit>, by: UserProfile, reason: String): Result<Unit> = attempt {
+        val now = TimeUtil.now()
+        // Mỗi món 2 lần ghi, một lô Firestore tối đa 500 lần ghi
+        edits.chunked(200).forEach { part ->
+            val batch = db.batch()
+            part.forEach { e ->
+                batch.set(db.collection(Col.PRODUCTS).document(e.after.id), e.after.copy(updatedAt = now).toMap())
+                val changes = ProductRules.changes(e, by.name.ifBlank { "Quản trị" }, now, reason).map { it.toMap() }
+                val fields = mutableMapOf<String, Any>("cost" to e.costAfter, "note" to e.noteAfter)
+                if (changes.isNotEmpty()) fields["history"] = FieldValue.arrayUnion(*changes.toTypedArray())
+                batch.set(db.collection(Col.PRODUCT_PRIVATE).document(e.after.id), fields, SetOptions.merge())
+            }
+            batch.commit().await()
+        }
     }
 
-    override suspend fun deleteProduct(productId: String): Result<Unit> = attempt {
-        db.collection(Col.PRODUCTS).document(productId).delete().await(); Unit
+    override suspend fun deleteProduct(product: Product): Result<Unit> = attempt {
+        if (product.status != ProductStatus.DRAFT) error("Chỉ xoá được bản nháp. Hãy chuyển món sang Ngừng bán.")
+        val batch = db.batch()
+        batch.delete(db.collection(Col.PRODUCTS).document(product.id))
+        batch.delete(db.collection(Col.PRODUCT_PRIVATE).document(product.id))
+        batch.commit().await(); Unit
     }
 
     override suspend fun saveCategories(list: List<Category>): Result<Unit> = attempt {
@@ -307,7 +380,7 @@ class FirestoreOrderRepository(
     override fun ordersOf(userId: String): Flow<List<Order>> =
         listen(db.collection(Col.ORDERS).whereEqualTo("userId", userId).orderBy("createdAt", Query.Direction.DESCENDING))
 
-    override fun allOrders(): Flow<List<Order>> =
+    override fun allOrders(): Flow<List<Order>> = if (DemoLogin.role != null) ordersOf(DemoLogin.CUSTOMER) else
         listen(db.collection(Col.ORDERS).orderBy("createdAt", Query.Direction.DESCENDING).limit(300))
 
     /** Cấp mã đơn và ghi đơn trong cùng một transaction để không trùng mã. */
@@ -320,19 +393,20 @@ class FirestoreOrderRepository(
             tx.set(counterRef, mapOf(counterField to n + 1), SetOptions.merge())
             tx.set(db.collection(Col.ORDERS).document(id), build(id).toMap())
             id
-        }.await()
+        }.await().also(Push::order)
+    }
+
+    override suspend fun openFromContact(by: UserProfile, contact: Contact, cake: Product?, delivery: DeliveryMethod, quote: OrderAction.SendQuote): Result<String> = attempt {
+        val who = Actor.of(by)
+        // Thử phiếu trước khi tạo đơn, để phiếu sai không để lại đơn trống
+        OrderFlow.apply(orderFromContact("DH", contact, cake, delivery, who, TimeUtil.now()).getOrThrow(), quote, who, TimeUtil.now()).getOrThrow()
+        val id = create("DH", "nextOrder") { id -> orderFromContact(id, contact, cake, delivery, who, TimeUtil.now()).getOrThrow() }
+        act(id, by, quote).getOrThrow()
+        id
     }
 
     override suspend fun placeOrder(user: UserProfile, order: NewOrder): Result<String> = attempt {
-        create("DH", "nextOrder") { id ->
-            Order(id = id, userId = user.uid, customerName = user.name, customerPhone = user.phone,
-                lines = order.lines, imageKey = order.imageKey, status = OrderStatus.WAITING,
-                subtotal = order.subtotal, shippingFee = order.shippingFee, discount = order.discount,
-                total = order.subtotal + order.shippingFee - order.discount,
-                delivery = order.delivery, address = order.address, payment = order.payment,
-                receiveAt = order.receiveAt, createdAt = TimeUtil.now(),
-                note = listOf(order.note, order.promoNote).filter { it.isNotBlank() }.joinToString(" · "))
-        }
+        create("DH", "nextOrder") { id -> order.toOrder(id, user, TimeUtil.now()) }
     }
 
     override suspend fun submitCustomRequest(user: UserProfile, request: NewCustomRequest): Result<String> = attempt {
@@ -345,12 +419,19 @@ class FirestoreOrderRepository(
                 ref.downloadUrl.await().toString()
             }.getOrElse { inlinePhoto(Uri.parse(uri)) }
         }.orEmpty()
-        create("YC0", "nextCustom") { id ->
-            Order(id = id, userId = user.uid, customerName = user.name, customerPhone = user.phone, isCustom = true,
-                custom = request.spec.copy(referenceImageUrl = imageUrl), imageKey = "bow",
-                status = OrderStatus.WAITING, delivery = request.delivery, address = request.address,
-                receiveAt = request.receiveAt, createdAt = TimeUtil.now(), note = request.note)
-        }
+        val aiUrl = request.aiImage?.let { jpegUri(it, 200_000) }.orEmpty()
+        create("YC0", "nextCustom") { id -> request.toOrder(id, user, TimeUtil.now(), imageUrl, aiUrl) }
+    }
+
+    /** Nén JPEG tới dưới [max] byte rồi thành chuỗi data URI. */
+    private fun jpegUri(src: Bitmap, max: Int): String {
+        val bmp = if (maxOf(src.width, src.height) <= 900) src else (900f / maxOf(src.width, src.height)).let { Bitmap.createScaledBitmap(src, (src.width * it).toInt(), (src.height * it).toInt(), true) }
+        var quality = 80
+        var bytes: ByteArray
+        do {
+            val out = ByteArrayOutputStream(); bmp.compress(Bitmap.CompressFormat.JPEG, quality, out); bytes = out.toByteArray(); quality -= 15
+        } while (bytes.size > max && quality > 20)
+        return "data:image/jpeg;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP)
     }
 
     /** Ảnh nén thành chuỗi data URI (cạnh dài ≤ 900px, ≤ 300 KB) để lưu trong tài liệu Firestore (giới hạn 1 MB). */
@@ -362,49 +443,20 @@ class FirestoreOrderRepository(
         while (maxOf(bounds.outWidth, bounds.outHeight) / (sample * 2) >= 900) sample *= 2
         val bmp = resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, BitmapFactory.Options().apply { inSampleSize = sample }) }
             ?: return ""
-        var quality = 80
-        var bytes: ByteArray
-        do {
-            val out = ByteArrayOutputStream(); bmp.compress(Bitmap.CompressFormat.JPEG, quality, out); bytes = out.toByteArray(); quality -= 15
-        } while (bytes.size > 300_000 && quality > 20)
-        "data:image/jpeg;base64," + Base64.encodeToString(bytes, Base64.NO_WRAP)
+        jpegUri(bmp, 300_000)
     }.getOrDefault("")
 
-    private suspend fun update(orderId: String, fields: Map<String, Any>): Unit {
-        db.collection(Col.ORDERS).document(orderId).update(fields).await()
-    }
-
-    override suspend fun respondToQuote(orderId: String, accept: Boolean): Result<Unit> = attempt {
-        update(orderId, mapOf("status" to (if (accept) OrderStatus.IN_PROGRESS else OrderStatus.CANCELLED).name))
-    }
-
-    override suspend fun cancelByCustomer(orderId: String, reason: String): Result<Unit> = attempt {
-        update(orderId, mapOf("status" to OrderStatus.CANCELLED.name, "cancelReason" to reason.trim(), "cancelledBy" to "customer"))
-    }
-
-    override suspend fun setPaid(orderId: String, depositPaid: Boolean, paid: Boolean): Result<Unit> = attempt {
-        update(orderId, mapOf("depositPaid" to (depositPaid || paid), "paid" to paid))
-    }
-
-    override suspend fun sendQuote(orderId: String, price: Long, note: String): Result<Unit> = attempt {
-        update(orderId, mapOf("status" to OrderStatus.QUOTED.name, "total" to price, "subtotal" to price, "quoteNote" to note.trim()))
-    }
-
-    override suspend fun advance(orderId: String): Result<Unit> = attempt {
+    /** Đọc đơn, áp quy tắc rồi ghi phần thay đổi trong cùng transaction, nên hai bên bấm cùng lúc cũng không đè nhau. */
+    override suspend fun act(orderId: String, by: UserProfile, action: OrderAction): Result<Unit> = attempt {
         val ref = db.collection(Col.ORDERS).document(orderId)
         db.runTransaction { tx ->
-            val o = tx.get(ref).toOrder()
-            if (o.isCustom && o.status == OrderStatus.WAITING) throw IllegalStateException("Đơn đặt riêng cần gửi báo giá trước")
-            val next = o.status.next(o.delivery)
-                ?: throw IllegalStateException("Đơn $orderId đang ở trạng thái ${o.status.label}")
-            val fields = mutableMapOf<String, Any>("status" to next.name)
-            if (next == OrderStatus.DONE) fields["completedAt"] = TimeUtil.now()
-            tx.update(ref, fields)
+            val snap = tx.get(ref)
+            if (!snap.exists()) throw IllegalStateException("Không tìm thấy đơn $orderId")
+            val before = snap.toOrder()
+            val after = OrderFlow.apply(before, action, Actor.of(by), TimeUtil.now()).getOrThrow()
+            val old = before.toMap()
+            tx.update(ref, after.toMap().filter { (k, v) -> old[k] != v })
         }.await()
-        Unit
-    }
-
-    override suspend fun reject(orderId: String, reason: String): Result<Unit> = attempt {
-        update(orderId, mapOf("status" to OrderStatus.CANCELLED.name, "quoteNote" to reason.trim(), "cancelReason" to reason.trim(), "cancelledBy" to "shop"))
+        Push.order(orderId)
     }
 }

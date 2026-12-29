@@ -5,6 +5,7 @@ import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import vn.nguyenbao.bakery.data.advisor.MenuAdvisor
+import vn.nguyenbao.bakery.domain.model.ContactWay
 import vn.nguyenbao.bakery.domain.model.CustomForm
 import vn.nguyenbao.bakery.domain.model.DeliveryMethod
 
@@ -19,7 +20,7 @@ class CustomAgentTest {
         assertEquals(0, r.form.color)         // hồng phấn
         assertEquals("Mừng thọ Bà", r.form.cakeText)
         assertFalse(r.form.ready)
-        assertTrue(r.text.contains("ngày"))   // còn thiếu ngày nhận -> hỏi ngày
+        assertEquals("Mừng thọ", r.form.occasion); assertEquals("20 người", r.form.people)
     }
 
     @Test fun answersToTheAskedFieldAreUsed() {
@@ -32,7 +33,11 @@ class CustomAgentTest {
         assertEquals(DeliveryMethod.SHIP, f.delivery)
         assertFalse(f.ready)                  // giao hàng thì cần địa chỉ
         f = agent.agentStep("25 Lương Ngọc Quyến, TP Thái Nguyên", f, "address").form
-        assertTrue(f.ready)
+        assertFalse(f.ready)                  // tiệm còn cần biết dịp, dị ứng và cách liên lạc
+        f = agent.agentStep("Sinh nhật", f, "occasion").form
+        f = agent.agentStep("Bé dị ứng đậu phộng", f, "allergy").form
+        f = agent.agentStep("Gọi điện", f, "contact").form
+        assertTrue(f.ready); assertTrue("đậu phộng" in f.allergy.orEmpty()); assertEquals(ContactWay.CALL, f.contact)
     }
 
     @Test fun noTextOnCakeIsAccepted() {

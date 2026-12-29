@@ -37,8 +37,10 @@ class DemoUserAdminRepository(seed: List<UserProfile>) : UserAdminRepository {
         users.update { l -> l.filterNot { it.uid.startsWith(TestData.PREFIX) } + if (on) TestData.customers else emptyList() }
     internal fun testCount() = users.value.count { it.uid.startsWith(TestData.PREFIX) }
     private val users = MutableStateFlow(seed + listOf(
-        UserProfile("demo-u2", "Trần Thu Hà", "ha@example.com", "0987 111 222", createdAt = TimeUtil.now() - 40L * 86_400_000),
-        UserProfile("demo-u3", "Lê Văn Minh", "minh@example.com", "0978 333 444", createdAt = TimeUtil.now() - 12L * 86_400_000),
+        UserProfile("c-ha", "Trần Thu Hà", "ha@example.com", "0987 111 222", createdAt = TimeUtil.now() - 40L * 86_400_000),
+        UserProfile("c-minh", "Lê Văn Minh", "minh@example.com", "0978 333 444", createdAt = TimeUtil.now() - 12L * 86_400_000),
+        UserProfile("c-thao", "Lý Phương Thảo", "thao@example.com", "0944 121 212", createdAt = TimeUtil.now() - 380L * 86_400_000, remindOk = true),
+        UserProfile("c-son", "Đinh Công Sơn", "son@example.com", "0933 454 545", createdAt = TimeUtil.now() - 370L * 86_400_000),
         UserProfile("demo-u4", "Khách", "", isGuest = true, createdAt = TimeUtil.now() - 86_400_000),
     ))
     override fun allUsers(): Flow<List<UserProfile>> = users
@@ -52,8 +54,8 @@ class DemoUserAdminRepository(seed: List<UserProfile>) : UserAdminRepository {
 
 class DemoReviewRepository : ReviewRepository {
     private val reviews = MutableStateFlow(listOf(
-        Review("DH1001", "demo-u2", "Hà", 5, "Bánh mềm, kem không ngấy, giao đúng giờ.", listOf("bow"), TimeUtil.now() - 3L * 86_400_000),
-        Review("DH1002", "demo-u3", "Minh", 4, "Pizza ngon, nên thêm tương ớt.", listOf("pizza"), TimeUtil.now() - 86_400_000),
+        Review("DH1001", "c-ha", "Hà", 5, "Bánh mềm, kem không ngấy, giao đúng giờ.", listOf("bow"), TimeUtil.now() - 3L * 86_400_000),
+        Review("DH1002", "c-minh", "Minh", 4, "Pizza ngon, nên thêm tương ớt.", listOf("pizza"), TimeUtil.now() - 86_400_000),
     ))
     override fun forProduct(productId: String) = reviews.map { l -> l.filter { productId in it.productIds && !it.hidden } }
     override fun reviewedBy(uid: String) = reviews.map { l -> l.filter { it.userId == uid }.map { it.orderId }.toSet() }

@@ -60,6 +60,7 @@ class LoginViewModel(private val auth: AuthRepository, val demoMode: Boolean,
     var phone by mutableStateOf("")
     var email by mutableStateOf("")
     var password by mutableStateOf("")
+    var agreed by mutableStateOf(false)
     var loading by mutableStateOf(false); private set
     var error by mutableStateOf<String?>(null); private set
     var info by mutableStateOf<String?>(null); private set
@@ -73,6 +74,7 @@ class LoginViewModel(private val auth: AuthRepository, val demoMode: Boolean,
         if (registerMode && phone.filter(Char::isDigit).length !in 9..11) e["phone"] = "Số điện thoại chưa đúng"
         if (!Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches()) e["email"] = "Email chưa đúng định dạng"
         if (password.length < 6) e["password"] = "Mật khẩu cần ít nhất 6 ký tự"
+        if (registerMode && !agreed) e["terms"] = "Bạn cần đồng ý điều khoản để tạo tài khoản"
         fieldErrors = e
         return e.isEmpty()
     }
@@ -109,6 +111,7 @@ class LoginViewModel(private val auth: AuthRepository, val demoMode: Boolean,
     }
     fun google(idToken: String) = social { auth.signInWithGoogle(idToken) }
     fun facebook(token: String) = social { auth.signInWithFacebook(token) }
+    fun tryAs(role: Role) = social { auth.signInDemo(role) }
     fun guest() = social { auth.signInAsGuest() }
     fun showError(msg: String) { error = msg }
 
@@ -122,5 +125,8 @@ class LoginViewModel(private val auth: AuthRepository, val demoMode: Boolean,
         }
     }
 
+    /** Tài khoản đăng nhập một chạm (email|mật khẩu), chỉ có khi build bằng -Pquick trên máy của mình */
+    val quick = listOf("Khách hàng" to vn.nguyenbao.bakery.BuildConfig.QUICK_CUSTOMER, "Quản trị" to vn.nguyenbao.bakery.BuildConfig.QUICK_ADMIN).filter { '|' in it.second }
+    fun quickSignIn(account: String) = social { auth.signIn(account.substringBefore('|'), account.substringAfter('|')) }
     fun demoSignIn(role: Role) { password = ""; (auth as? DemoAuthRepository)?.signInAs(role) }
 }

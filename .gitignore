@@ -22,3 +22,11 @@ firebase/hosting/_cho_sua/
 
 # Khoá ký debug dùng chung (để trên Drive, không đưa lên GitHub công khai)
 app/debug.keystore
+
+# Khoá tài khoản dịch vụ: không bao giờ đưa lên git
+*firebase-adminsdk*.json
+*service-account*.json
+nguyenbao-bakery-*.json
+
+# Bản build của trang quản trị web (npm run build trong web-admin)
+firebase/hosting/public/quan-tri/

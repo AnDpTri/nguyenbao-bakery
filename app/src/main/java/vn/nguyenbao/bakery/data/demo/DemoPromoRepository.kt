@@ -36,5 +36,5 @@ class DemoPromoRepository : PromoRepository {
         return Result.success(Unit)
     }
     override suspend fun markUsed(v: Voucher, year: Int): Result<Unit> { _profile.update { it.afterUse(v, year) }; return Result.success(Unit) }
-    override suspend fun recordFirstOrder(user: UserProfile): Result<Unit> = Result.success(Unit)
+    override suspend fun recordFirstOrder(user: UserProfile, orderId: String): Result<Unit> = Result.success(Unit)
 }

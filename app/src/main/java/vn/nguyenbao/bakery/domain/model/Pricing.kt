@@ -6,9 +6,9 @@ import kotlin.math.roundToLong
 
 /** Quy định giá và tùy chọn của tiệm, dùng chung cho mọi màn hình. */
 object ShopConfig {
-    const val SHOP_ADDRESS = "12 Hoàng Văn Thụ, TP Thái Nguyên"
-    /** Số điện thoại/Zalo của tiệm (số thử nghiệm trong đồ án, đổi thành số thật khi đưa vào dùng) */
-    const val SHOP_PHONE = "0912000999"
+    const val SHOP_ADDRESS = "136 đường Z115, phường Tân Thịnh, TP Thái Nguyên"
+    /** Địa chỉ và số điện thoại lấy từ biển hiệu của tiệm */
+    const val SHOP_PHONE = "0981273882"
     const val SHIPPING_FEE = 20_000L
     const val FREE_SHIP_FROM = 500_000L
     const val DEPOSIT_RATE = 0.3
@@ -42,7 +42,12 @@ object ShopConfig {
 }
 
 object Pricing {
-    fun unitPrice(product: Product, sizeIndex: Int, addonIds: List<String>): Long {
+    /** Giá niêm yết của một món kèm lựa chọn. Bánh kem không niêm yết giá nên là 0, màn hình hiện "Liên hệ". */
+    fun unitPrice(product: Product, sizeIndex: Int, addonIds: List<String>): Long =
+        if (product.needsTalk) 0 else quoted(product, sizeIndex, addonIds)
+
+    /** Giá mẫu để dựng phiếu chốt của đơn mẫu (dữ liệu demo), không hiện cho khách */
+    internal fun quoted(product: Product, sizeIndex: Int, addonIds: List<String>): Long {
         val sizeExtra = if (product.sized) ShopConfig.sizes.getOrNull(sizeIndex)?.extra ?: 0 else 0
         val addons = addonIds.sumOf { id -> ShopConfig.addons.firstOrNull { it.id == id }?.price ?: 0 }
         return product.price + sizeExtra + addons
@@ -56,13 +61,6 @@ object Pricing {
 
     /** Tiền cọc 30%, làm tròn đến nghìn đồng. */
     fun deposit(total: Long): Long = (total * ShopConfig.DEPOSIT_RATE / 1000).roundToLong() * 1000
-
-    /** Khoảng giá dự kiến ±10% cho đơn đặt riêng, làm tròn đến 10.000đ. */
-    fun customEstimate(sizeIndex: Int, tierIndex: Int): Pair<Long, Long> {
-        val base = ShopConfig.customSizes[sizeIndex].second + ShopConfig.customTiers[tierIndex].second
-        fun r(x: Double) = (x / 10_000).roundToLong() * 10_000
-        return r(base * 0.9) to r(base * 1.1)
-    }
 }
 
 private val vnNumber: NumberFormat = NumberFormat.getIntegerInstance(Locale.forLanguageTag("vi-VN"))

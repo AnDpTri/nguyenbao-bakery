@@ -1,5 +1,11 @@
 package vn.nguyenbao.bakery.ui.home
 
+import vn.nguyenbao.bakery.util.TimeUtil
+import vn.nguyenbao.bakery.domain.repository.ReviewRepository
+import vn.nguyenbao.bakery.domain.model.needsTalk
+import vn.nguyenbao.bakery.domain.model.shownTo
+import vn.nguyenbao.bakery.domain.model.Side
+import vn.nguyenbao.bakery.domain.model.OrderFlow
 import kotlinx.coroutines.flow.update
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -103,42 +109,44 @@ import vn.nguyenbao.bakery.ui.theme.BakeryShapes
 
 class HomeViewModel(catalog: CatalogRepository, private val auth: AuthRepository, private val favoritesRepo: FavoritesRepository,
                     private val cart: CartRepository,
-                    orders: OrderRepository) : ViewModel() {
-    /** Số đơn tiệm đã báo giá mà khách chưa chốt: hiện trên chuông. */
+                    orders: OrderRepository, reviews: ReviewRepository) : ViewModel() {
+    /** Số đơn đang chờ khách làm gì đó: trả lời báo giá, đặt cọc, xác nhận hoàn tiền. */
     @OptIn(ExperimentalCoroutinesApi::class)
     val pendingQuotes = auth.currentUser.flatMapLatest { u ->
         if (u == null) flowOf(0)
-        else orders.ordersOf(u.uid).map { list -> list.count { it.status == OrderStatus.QUOTED } }
+        else orders.ordersOf(u.uid).map { list -> list.count { OrderFlow.turn(it, TimeUtil.now()).waitingOn == Side.CUSTOMER } }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
 
     private data class Filters(val category: String = HomeUiState.ALL, val query: String = "", val quick: QuickFilter? = null,
-                               val sort: SortBy = SortBy.SOLD, val price: PriceRange = PriceRange.ANY)
+                               val sort: SortBy = SortBy.PICK, val price: PriceRange = PriceRange.ANY)
     private val filters = MutableStateFlow(Filters())
 
-    val state = combine(catalog.categories, catalog.products, filters, auth.currentUser, favoritesRepo.ids) { cats, products, (cat, q, qf, sort, price), user, favs ->
+    val state = combine(catalog.categories, catalog.products, filters, auth.currentUser, combine(favoritesRepo.ids, reviews.all()) { f, l -> f to l }) { cats, products, (cat, q, qf, sort, price), user, (favs, reviewList) ->
         val key = MenuAdvisor.normalize(q.trim())
-        val best = products.filter { it.available }.sortedByDescending { it.sold }.take(3).map { it.id }.toSet()
-        HomeUiState(bestIds = best,
+        val ratings = reviewList.filterNot { it.hidden }.flatMap { rv -> rv.productIds.map { it to rv.stars } }.groupBy({ it.first }, { it.second })
+            .mapValues { (_, stars) -> Math.round(stars.average() * 10) / 10.0 to stars.size }
+        HomeUiState(ratings = ratings,
             greetingName = user?.shortName.orEmpty(),
-            categories = cats, selectedCategory = cat, query = q, quick = qf, sort = sort, price = price, favorites = favs,
-            products = products.filter { it.available }
+            categories = cats.filterNot { it.hidden }, selectedCategory = cat, query = q, quick = qf, sort = sort, price = price, favorites = favs,
+            products = products.shownTo(cats)
                 .filter { cat == HomeUiState.ALL || it.categoryId == cat }
                 .filter { key.isEmpty() || key in MenuAdvisor.normalize(it.name + " " + it.description) }
                 .filter {
                     when (qf) {
-                        QuickFilter.BEST -> it.id in best
-                        QuickFilter.UNDER_300 -> it.price <= 300_000
+                        QuickFilter.BEST -> it.bestSeller
+                        QuickFilter.UNDER_300 -> !it.needsTalk && it.price <= 300_000
                         QuickFilter.FAVORITE -> it.id in favs
                         null -> true
                     }
                 }
-                .filter { it.price >= price.min && it.price < price.max }
+                .filter { price == PriceRange.ANY || !it.needsTalk && it.price >= price.min && it.price < price.max }
                 .sortedWith(when (sort) {
-                    SortBy.SOLD -> compareByDescending { it.sold }
-                    SortBy.NEW -> compareByDescending<Product> { it.createdAt }.thenByDescending { it.sold }
-                    SortBy.PRICE_UP -> compareBy { it.price }
-                    SortBy.PRICE_DOWN -> compareByDescending { it.price }
-                }),
+                    SortBy.PICK -> compareByDescending<Product> { it.bestSeller }.thenBy { it.name }
+                    SortBy.NEW -> compareByDescending { it.createdAt }
+                    // Bánh kem giá liên hệ, luôn xếp sau món có giá
+                    SortBy.PRICE_UP -> compareBy<Product> { it.needsTalk }.thenBy { it.price }
+                    SortBy.PRICE_DOWN -> compareBy<Product> { it.needsTalk }.thenByDescending { it.price }
+                }).sortedByDescending { it.available }, // món tạm hết xuống cuối
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), HomeUiState(loading = true))
 

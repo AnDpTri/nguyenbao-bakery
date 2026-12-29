@@ -1,5 +1,6 @@
 package vn.nguyenbao.bakery.ui.detail
 
+import vn.nguyenbao.bakery.domain.model.shownTo
 import vn.nguyenbao.bakery.domain.repository.ReviewRepository
 
 import androidx.compose.foundation.background
@@ -98,12 +99,11 @@ class ProductDetailViewModel(
         ps.firstOrNull { it.id == productId }?.let { p -> p to (cats.firstOrNull { it.id == p.categoryId }?.label ?: "") }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
-    /** "Thường mua kèm": ưu tiên món khác loại (bánh nhỏ, bánh ngọt) để gợi ý đa dạng, rồi tới món cùng loại bán chạy. */
-    val related = catalog.products.map { ps ->
+    /** Bánh khác của tiệm: ưu tiên món khác loại để gợi ý đa dạng, trong mỗi loại món tiệm gợi ý lên trước. */
+    val related = combine(catalog.products, catalog.categories) { ps, cats ->
         val me = ps.firstOrNull { it.id == productId }
-        val others = ps.filter { it.available && it.id != productId }
-        val diff = others.filter { it.categoryId != me?.categoryId }.sortedByDescending { it.sold }
-        val same = others.filter { it.categoryId == me?.categoryId }.sortedByDescending { it.sold }
+        val others = ps.shownTo(cats).filter { it.available && it.id != productId }.sortedByDescending { it.bestSeller }
+        val (same, diff) = others.partition { it.categoryId == me?.categoryId }
         (diff.take(4) + same.take(2)).take(6)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 

@@ -104,7 +104,7 @@ fun ShopModelsStrip(modifier: Modifier = Modifier) {
                                 .padding(horizontal = 7.dp, vertical = 2.dp))
                     }
                     Text(name, style = Bakery.type.muted.copy(fontSize = 12.sp),
-                        color = c.text, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                        color = c.text, minLines = 2, maxLines = 2, overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp))
                 }
             }

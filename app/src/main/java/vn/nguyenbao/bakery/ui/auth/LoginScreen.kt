@@ -1,5 +1,11 @@
 package vn.nguyenbao.bakery.ui.auth
 
+import vn.nguyenbao.bakery.ui.policy.PolicyScreen
+import vn.nguyenbao.bakery.ui.policy.PolicyListScreen
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.material3.Checkbox
+import androidx.compose.foundation.clickable
+import androidx.activity.compose.BackHandler
 import android.util.Patterns
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -59,12 +65,22 @@ import vn.nguyenbao.bakery.ui.theme.Bakery
 fun LoginScreen() {
     val vm = appViewModel { LoginViewModel(it.auth, !it.usesFirebase, it.promos) }
     val c = Bakery.colors
+    // Chính sách đọc được trước khi đăng nhập: "" là danh sách, còn lại là từng mục
+    var policy by rememberSaveable { mutableStateOf<String?>(null) }
+    var fromList by rememberSaveable { mutableStateOf(false) }
+    policy?.let { k ->
+        val back = { policy = if (k.isNotEmpty() && fromList) "" else null }
+        BackHandler(onBack = back)
+        if (k.isEmpty()) PolicyListScreen(back) { fromList = true; policy = it } else PolicyScreen(k, back)
+        return
+    }
+    fun open(k: String) { fromList = false; policy = k }
     Column(Modifier.fillMaxSize().background(c.background).imePadding()) {
         // Đầu màn: cùng khung viền mùa với cả app, logo bản ngang của tiệm
         SeasonFrame(Modifier.statusBarsPadding()) {
             Box(Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 16.dp), contentAlignment = Alignment.Center) {
                 Image(painterResource(vn.nguyenbao.bakery.R.drawable.logo_full),
-                    "Nguyên Bảo Bakery", Modifier.height(56.dp))
+                    "Nguyên Bảo Bakery", Modifier.height(72.dp))
             }
         }
     Column(Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 22.dp)) {
@@ -89,6 +105,16 @@ fun LoginScreen() {
                         keyboardType = KeyboardType.Email, error = vm.fieldErrors["email"])
                     BakeryTextField(vm.password, { vm.password = it }, label = "Mật khẩu", password = true, error = vm.fieldErrors["password"])
                 }
+                if (vm.registerMode) {
+                    Row(Modifier.clickable { vm.agreed = !vm.agreed }, verticalAlignment = Alignment.CenterVertically) {
+                        Checkbox(vm.agreed, { vm.agreed = it })
+                        Text("Tôi đã đọc và đồng ý với điều khoản, chính sách của tiệm", style = Bakery.type.body)
+                    }
+                    Row(Modifier.padding(start = 48.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        TextLink("Điều khoản", { open("terms") }); TextLink("Quyền riêng tư", { open("privacy") })
+                    }
+                    vm.fieldErrors["terms"]?.let { Text(it, color = c.bad, style = Bakery.type.muted, modifier = Modifier.padding(top = 4.dp)) }
+                }
                 vm.error?.let { Text(it, color = c.bad, style = Bakery.type.body, modifier = Modifier.padding(top = 4.dp)) }
                 vm.info?.let { Text(it, color = c.ok, style = Bakery.type.body, modifier = Modifier.padding(top = 4.dp)) }
 
@@ -100,11 +126,25 @@ fun LoginScreen() {
                 // Vào nhanh: Google, Facebook, hoặc xem tiệm trước bằng chế độ khách (đơn vẫn lưu, lưu thành tài khoản sau)
                 SocialSignIn(onGoogle = vm::google, onFacebook = vm::facebook,
                     onGuest = if (vm.demoMode) null else vm::guest, onError = vm::showError)
+                if (!vm.registerMode) Text("Vào bằng Google, Facebook hoặc xem thử là bạn đồng ý với điều khoản và quyền riêng tư của tiệm.",
+                    style = Bakery.type.muted, color = c.muted, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(top = 12.dp))
 
           }
           val garland = Season.of().garlandRes()
           if (garland != null) Image(painterResource(garland), null,
               Modifier.align(Alignment.BottomStart).offset(x = (-34).dp, y = 34.dp).size(200.dp, 100.dp))
+        }
+        if (!vm.demoMode && vm.quick.isNotEmpty()) Row(Modifier.fillMaxWidth().padding(bottom = 18.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            vm.quick.forEach { (label, account) -> OutlineButton("Vào: $label", { vm.quickSignIn(account) }, Modifier.weight(1f), small = true) }
+        }
+        // Chỉ có ở bản thử (debug): bản phát hành trên cửa hàng ứng dụng không hiện
+        if (!vm.demoMode && vn.nguyenbao.bakery.BuildConfig.DEBUG && !vm.registerMode) BakeryCard(background = c.accentSoft, bordered = false) {
+            Text("Dùng thử, không cần mật khẩu", style = Bakery.type.title, color = c.accentInk)
+            Text("Hai vai này nhắn và làm đơn được với nhau, và với trang quản trị web.", style = Bakery.type.muted, color = c.text, modifier = Modifier.padding(top = 2.dp, bottom = 10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PrimaryButton("Khách hàng", { vm.tryAs(Role.CUSTOMER) }, Modifier.weight(1f), icon = Ico.User, small = true)
+                OutlineButton("Quản trị", { vm.tryAs(Role.STAFF) }, Modifier.weight(1f), icon = Ico.Grid, small = true)
+            }
         }
         if (vm.demoMode) {
             Spacer(Modifier.height(18.dp))
@@ -118,6 +158,7 @@ fun LoginScreen() {
                 }
             }
         }
+        Row(Modifier.fillMaxWidth().padding(top = 12.dp), horizontalArrangement = Arrangement.Center) { TextLink("Về tiệm và chính sách", { open("") }) }
         Spacer(Modifier.height(28.dp))
         Spacer(Modifier.navigationBarsPadding())
     }

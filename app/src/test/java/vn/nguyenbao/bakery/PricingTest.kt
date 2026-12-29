@@ -13,10 +13,9 @@ class PricingTest {
     private val pizza = SeedData.products.first { it.id == "pizza" }   // 25.000đ/cái
 
     @Test fun sizeAndAddonsAreAdded() {
-        assertEquals(250_000, Pricing.unitPrice(cake, 0, emptyList()))
-        assertEquals(370_000, Pricing.unitPrice(cake, 2, emptyList()))            // 20cm +120k
-        assertEquals(395_000, Pricing.unitPrice(cake, 2, listOf("candle", "card"))) // +10k +15k
-        assertEquals(395_000, Pricing.unitPrice(cake, 2, listOf("candle", "card", "knife"))) // dao đĩa 0đ
+        // Bánh kem không niêm yết giá, chọn cỡ hay phụ kiện gì cũng không ra số
+        for (size in 0..2) assertEquals(0, Pricing.unitPrice(cake, size, listOf("candle", "card")))
+        assertEquals(35_000, Pricing.unitPrice(pizza, 0, listOf("candle")))
     }
 
     @Test fun sizeIsIgnoredForUnitProducts() {
@@ -36,12 +35,6 @@ class PricingTest {
         assertEquals(100_000, Pricing.deposit(333_333))
     }
 
-    @Test fun customEstimateIsPlusMinus10Percent() {
-        // 24cm (620k) + 2 tầng (180k) = 800k -> 720k–880k
-        assertEquals(720_000L to 880_000L, Pricing.customEstimate(3, 1))
-        // 18cm (380k) + 1 tầng -> 340k–420k (làm tròn 10.000đ)
-        assertEquals(340_000L to 420_000L, Pricing.customEstimate(1, 0))
-    }
 
     @Test fun vietnameseMoneyFormat() {
         assertEquals("1.890.000đ", 1_890_000L.vnd())

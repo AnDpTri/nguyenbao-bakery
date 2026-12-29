@@ -43,7 +43,7 @@ class TestDataTest {
             assertTrue(o.userId in users)
             assertTrue(o.lines.all { it.productId in products })
             assertTrue("${o.id} tạo sau khi nhận", o.createdAt < o.receiveAt)
-            if (!o.isCustom) assertEquals(o.lines.sumOf { it.unitPrice * it.quantity } + o.shippingFee, o.total)
+            if (!o.needsQuote) assertEquals(o.lines.sumOf { it.unitPrice * it.quantity } + o.shippingFee, o.total)
         }
     }
 
@@ -83,7 +83,7 @@ class TestDataTest {
         assertEquals(50, n.orders)
         assertEquals(TestData.products.size, n.products)
         r.clear().getOrThrow()
-        assertEquals(SeedData.products.size, catalog.products.first().size)
+        assertEquals(SeedData.products.size + SeedData.shopCakes.size, catalog.products.first().size)
         assertEquals(before, orders.allOrders().first().map { it.id })
     }
 }

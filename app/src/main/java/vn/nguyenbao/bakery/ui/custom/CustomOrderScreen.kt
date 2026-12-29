@@ -1,5 +1,7 @@
 package vn.nguyenbao.bakery.ui.custom
 
+import vn.nguyenbao.bakery.ui.orders.BriefForm
+import vn.nguyenbao.bakery.domain.model.Shop
 import androidx.compose.ui.platform.LocalContext
 
 import android.net.Uri
@@ -99,10 +101,13 @@ fun CustomOrderScreen(onBack: () -> Unit, onSubmitted: (String) -> Unit) {
         Column(Modifier.weight(1f).verticalScroll(scroll).padding(horizontal = 18.dp).padding(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
             StepHeader(vm.steps, vm.step)
-            if (vm.step == 0) ShopModelsStrip()
+            if (vm.step == 0) {
+                ShopCakeGalleryEntry(vm)
+                ShopModelsStrip()
+            }
             when (vm.step) {
                 0 -> DesignStep(vm)
-                1 -> ReceiveStep(vm)
+                1 -> { ReceiveStep(vm); SectionCard("Kể cho tiệm về dịp này") { BriefForm(vm.brief, story = false) } }
                 else -> ConfirmStep(vm)
             }
         }
@@ -117,7 +122,7 @@ fun CustomOrderScreen(onBack: () -> Unit, onSubmitted: (String) -> Unit) {
                 1 -> { OutlineButton("Quay lại", vm::back); PrimaryButton("Tiếp tục", vm::next, Modifier.weight(1f)) }
                 else -> {
                     OutlineButton("Sửa", { vm.goTo(0) })
-                    PrimaryButton("Gửi yêu cầu báo giá", { vm.submit(onSubmitted) }, Modifier.weight(1f), loading = vm.submitting)
+                    PrimaryButton("Gửi yêu cầu", { vm.submit(onSubmitted) }, Modifier.weight(1f), loading = vm.submitting)
                 }
             }
         }
@@ -128,7 +133,8 @@ fun CustomOrderScreen(onBack: () -> Unit, onSubmitted: (String) -> Unit) {
 private fun StepHeader(steps: List<String>, step: Int) {
     val c = Bakery.colors
     Column {
-        Row(Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+        // Chừa chỗ cho nhành trang trí vắt qua mép đầu trang
+        Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 8.dp)) {
             Text("Bước ${step + 1}/3 · ${steps[step]}", style = Bakery.type.title, color = c.primary, modifier = Modifier.weight(1f))
             if (step < 2) Text("Tiếp: ${steps[step + 1]}", style = Bakery.type.muted, color = c.muted)
         }
@@ -247,8 +253,8 @@ private fun ReceiveStep(vm: CustomOrderViewModel) {
     SectionCard("Giờ nhận") { ChipGroup(ShopConfig.customTimes, vm.time, { vm.time = it }) }
     SectionCard("Hình thức nhận") {
         OptionList(listOf(
-            OptionItem(DeliveryMethod.PICKUP.name, "Nhận tại tiệm", ShopConfig.SHOP_ADDRESS, "Miễn phí", Ico.Store),
-            OptionItem(DeliveryMethod.SHIP.name, "Giao tận nơi", "Phí ${ShopConfig.SHIPPING_FEE.vnd()}, miễn phí từ ${ShopConfig.FREE_SHIP_FROM.vnd()}", ShopConfig.SHIPPING_FEE.vnd(), Ico.Truck),
+            OptionItem(DeliveryMethod.PICKUP.name, "Nhận tại tiệm", Shop.settings.address, "Miễn phí", Ico.Store),
+            OptionItem(DeliveryMethod.SHIP.name, "Giao tận nơi", "Phí ${Shop.settings.shippingFee.vnd()}, miễn phí từ ${Shop.settings.freeShipFrom.vnd()}", Shop.settings.shippingFee.vnd(), Ico.Truck),
         ), vm.delivery.name) { vm.delivery = DeliveryMethod.valueOf(it) }
         if (vm.delivery == DeliveryMethod.SHIP) {
             Spacer(Modifier.height(10.dp))
@@ -265,7 +271,6 @@ private fun ReceiveStep(vm: CustomOrderViewModel) {
 private fun ConfirmStep(vm: CustomOrderViewModel) {
     val c = Bakery.colors
     val s = vm.spec()
-    val (lo, hi) = vm.estimate
     SectionCard("Tóm tắt yêu cầu") {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             KeyValue("Kích thước", "${s.size} · ${s.tiers}")
@@ -276,17 +281,14 @@ private fun ConfirmStep(vm: CustomOrderViewModel) {
             KeyValue("Nhận bánh", "${TimeUtil.dayLabel(vm.dates[vm.date])} · ${ShopConfig.customTimes[vm.time]}")
             KeyValue("Hình thức", vm.delivery.label)
             if (vm.delivery == DeliveryMethod.SHIP) KeyValue("Địa chỉ", vm.address.trim())
+            vm.brief.toBrief().let { b -> KeyValue("Dịp", "${b.occasion}, ${b.people}"); KeyValue("Dị ứng, kiêng", b.allergy); KeyValue("Tiệm liên lạc", b.contact.label) }
             KeyValue("Ngân sách", s.budget)
             if (vm.note.isNotBlank()) KeyValue("Ghi chú", vm.note.trim())
         }
     }
     BakeryCard(background = c.accentSoft, bordered = false) {
-        Text("Giá dự kiến: ${lo.vnd()} – ${hi.vnd()}", style = Bakery.type.title, color = c.accentInk)
-        Text("Tiệm báo giá chính xác trong 30 phút. Bạn ưng giá rồi mới cần đặt cọc 30%.",
+        Text("Giá: tiệm báo sau khi trao đổi", style = Bakery.type.title, color = c.accentInk)
+        Text("Người của tiệm trao đổi với bạn rồi gửi phiếu chốt ghi từng khoản. Đồng ý phiếu rồi bạn mới đặt cọc 30%.",
             style = Bakery.type.muted, color = c.text, modifier = Modifier.padding(top = 4.dp), textAlign = TextAlign.Start)
-        // Cảnh báo khi mẫu đã chọn vượt ngân sách khách đưa ra
-        val budgetMax = listOf(400_000L, 600_000L, 1_000_000L, Long.MAX_VALUE)[vm.budget]
-        if (lo > budgetMax) Text("Mẫu này dự kiến vượt mức ${s.budget}. Bạn có thể giảm cỡ, bớt tầng, hoặc cứ gửi để tiệm tư vấn phương án phù hợp.",
-            style = Bakery.type.muted, color = c.warn, modifier = Modifier.padding(top = 6.dp))
     }
 }

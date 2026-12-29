@@ -1,5 +1,9 @@
 package vn.nguyenbao.bakery.ui.account
 
+import kotlinx.coroutines.flow.first
+import vn.nguyenbao.bakery.util.TimeUtil
+import vn.nguyenbao.bakery.domain.model.vnd
+import vn.nguyenbao.bakery.domain.repository.OrderRepository
 import vn.nguyenbao.bakery.domain.model.SavedAddress
 
 import androidx.compose.ui.draw.clip
@@ -42,13 +46,13 @@ import vn.nguyenbao.bakery.ui.components.PrimaryButton
 import vn.nguyenbao.bakery.ui.components.TopNav
 import vn.nguyenbao.bakery.ui.theme.Bakery
 
-class AccountViewModel(private val auth: AuthRepository, private val cart: CartRepository, val usesFirebase: Boolean) : ViewModel() {
+class AccountViewModel(private val auth: AuthRepository, private val cart: CartRepository, private val orders: OrderRepository) : ViewModel() {
     private val user = auth.currentUser.value
     var name by mutableStateOf(user?.name.orEmpty().takeUnless { user?.isGuest == true && it == "Khách" }.orEmpty())
     var phone by mutableStateOf(user?.phone.orEmpty())
     var address by mutableStateOf(user?.address.orEmpty())
     val email = user?.email.orEmpty()
-    val roleLabel = if (user?.isAdmin == true) "Quản trị viên" else if (user?.isGuest == true) "Chế độ khách" else "Khách hàng"
+    val roleLabel = if (user?.isAdmin == true) "Quản trị viên" else if (user?.isStaff == true) "Nhân viên" else if (user?.isGuest == true) "Chế độ khách" else "Khách hàng"
     var saving by mutableStateOf(false); private set
 
     fun save(onDone: (String) -> Unit) {
@@ -69,6 +73,31 @@ class AccountViewModel(private val auth: AuthRepository, private val cart: CartR
             // địa chỉ mặc định cũng là địa chỉ trong hồ sơ (dùng ở các màn cũ)
             list.firstOrNull()?.let { auth.updateProfile(name, phone, it.address) }
         }
+    }
+
+    // ----- Quyền với dữ liệu của mình
+    val emailVerified get() = auth.emailVerified
+    fun verifyEmail(onDone: (String) -> Unit) = viewModelScope.launch {
+        auth.sendEmailVerification().onSuccess { onDone(if (auth.emailVerified) "Email đã được xác minh" else "Đã gửi thư xác minh tới $email") }.onFailure { onDone(it.message ?: "Chưa gửi được thư") }
+    }
+    fun setRemind(ok: Boolean, onDone: (String) -> Unit) = viewModelScope.launch {
+        auth.setRemindOk(ok).onSuccess { onDone(if (ok) "Tiệm được nhắn nhắc bạn khi gần tới dịp" else "Tiệm sẽ không nhắn nhắc bạn nữa") }.onFailure { onDone(it.message ?: "Chưa lưu được") }
+    }
+    /** Bản sao dữ liệu tiệm đang giữ về khách: hồ sơ, địa chỉ, đơn hàng kèm sổ ghi */
+    fun exportData(onReady: (String) -> Unit) = viewModelScope.launch {
+        val u = profile.value ?: return@launch
+        val list = orders.ordersOf(u.uid).first()
+        onReady(buildString {
+            appendLine("DỮ LIỆU CỦA BẠN TẠI NGUYÊN BẢO BAKERY"); appendLine("Xuất lúc ${TimeUtil.receiveLabel(TimeUtil.now())}"); appendLine()
+            appendLine("Họ tên: ${u.name}"); appendLine("Email: ${u.email}"); appendLine("Điện thoại: ${u.phone}")
+            u.addresses.forEach { appendLine("Địa chỉ (${it.label}): ${it.address}") }
+            appendLine("Đồng ý chính sách bản: ${u.termsVersion.ifBlank { "chưa ghi" }}"); appendLine("Cho tiệm nhắc dịp: ${if (u.remindOk) "có" else "không"}")
+            list.forEach { o ->
+                appendLine(); appendLine("Đơn ${o.id}, ${o.status.label}, đặt ${TimeUtil.receiveLabel(o.createdAt)}")
+                appendLine("  ${o.summary}"); appendLine("  Tổng ${o.total.vnd()}, đã trả ${o.received.vnd()}, đã hoàn ${o.refunded.vnd()}")
+                o.log.forEach { appendLine("  ${TimeUtil.receiveLabel(it.at)} ${it.name}: ${it.type.title}" + (if (it.amount != 0L) " ${it.amount.vnd()}" else "") + if (it.text.isNotBlank()) ". ${it.text}" else "") }
+            }
+        })
     }
 
     // ----- Khách lưu thành tài khoản (giữ nguyên đơn đã đặt)

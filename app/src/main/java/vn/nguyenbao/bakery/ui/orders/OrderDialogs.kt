@@ -1,5 +1,9 @@
 package vn.nguyenbao.bakery.ui.orders
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.ui.layout.ContentScale
+import coil.compose.AsyncImage
+import android.util.Base64
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -56,20 +60,21 @@ fun qrBitmap(text: String, size: Int = 640): Bitmap {
 private fun copy(ctx: Context, label: String, text: String) =
     (ctx.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).setPrimaryClip(ClipData.newPlainText(label, text))
 
-/** Mã QR chuyển khoản tiền cọc: quét bằng app ngân hàng, số tiền và nội dung điền sẵn. */
+/** Mã QR chuyển khoản (tiền cọc, hoặc phần còn lại): quét bằng app ngân hàng, số tiền và nội dung điền sẵn. */
 @Composable
-fun DepositQrDialog(o: Order, onClose: () -> Unit, onMessage: (String) -> Unit) {
+fun PayDialog(o: Order, onClose: () -> Unit, onMessage: (String) -> Unit, onSent: () -> Unit) {
+    val amount = o.depositMissing.takeIf { it > 0 } ?: o.due
     val s = Shop.settings
     val c = Bakery.colors
     val ctx = LocalContext.current
     val info = "NB ${o.id}"
-    val qr = remember(o.id, o.deposit) { qrBitmap(VietQr.payload(s.bankBin, s.bankAccount, o.deposit, info)).asImageBitmap() }
+    val qr = remember(o.id, amount) { qrBitmap(VietQr.payload(s.bankBin, s.bankAccount, amount, info)).asImageBitmap() }
     Dialog(onDismissRequest = onClose) {
         Column(Modifier.clip(RoundedCornerShape(20.dp)).background(c.surface).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text("Chuyển cọc cho đơn #${o.id}", style = Bakery.type.title)
-            Text("Mở app ngân hàng, chọn quét mã QR", style = Bakery.type.muted, color = c.muted, modifier = Modifier.padding(top = 2.dp, bottom = 12.dp))
+            Text(if (o.depositMissing > 0) "Chuyển cọc cho đơn #${o.id}" else "Chuyển khoản đơn #${o.id}", style = Bakery.type.title)
+            Text("Quét mã bằng app ngân hàng hoặc MoMo.", style = Bakery.type.muted, color = c.muted, modifier = Modifier.padding(top = 2.dp, bottom = 12.dp))
             Image(qr, "Mã QR chuyển khoản", Modifier.size(230.dp).clip(RoundedCornerShape(12.dp)))
-            Text(o.deposit.vnd(), style = Bakery.type.h2.copy(fontWeight = FontWeight.Bold), modifier = Modifier.padding(top = 10.dp))
+            Text(amount.vnd(), style = Bakery.type.h2.copy(fontWeight = FontWeight.Bold), modifier = Modifier.padding(top = 10.dp))
             Column(Modifier.fillMaxWidth().padding(top = 8.dp)) {
                 KeyValue("Ngân hàng", s.bankName)
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -82,29 +87,11 @@ fun DepositQrDialog(o: Order, onClose: () -> Unit, onMessage: (String) -> Unit) 
                     TextLink("Chép", { copy(ctx, "Nội dung", info); onMessage("Đã chép nội dung chuyển khoản") }, Modifier.padding(start = 8.dp))
                 }
             }
-            Text("Tiệm xác nhận đã nhận cọc trong giờ mở cửa (${s.openHours}).", style = Bakery.type.muted.copy(fontSize = 12.sp),
-                color = c.muted, modifier = Modifier.padding(top = 10.dp))
-            PrimaryButton("Xong", onClose, Modifier.fillMaxWidth().padding(top = 12.dp))
-        }
-    }
-}
-
-/** Hủy đơn: khách chọn lý do (giúp tiệm biết vì sao mất đơn). */
-@Composable
-fun CancelDialog(orderId: String, onDismiss: () -> Unit, onConfirm: (String) -> Unit) {
-    val c = Bakery.colors
-    var pick by remember { mutableIntStateOf(0) }
-    var other by remember { mutableStateOf("") }
-    Dialog(onDismissRequest = onDismiss) {
-        Column(Modifier.clip(RoundedCornerShape(20.dp)).background(c.surface).padding(20.dp)) {
-            Text("Hủy đơn #$orderId?", style = Bakery.type.title)
-            Text("Bạn cho tiệm biết lý do nhé", style = Bakery.type.muted, color = c.muted, modifier = Modifier.padding(top = 2.dp, bottom = 10.dp))
-            ChipGroup(CancelReasons, pick, { pick = it })
-            if (pick == CancelReasons.lastIndex) BakeryTextField(other, { other = it }, label = "Lý do", maxLength = 120)
-            Row(Modifier.padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                OutlineButton("Giữ đơn", onDismiss, Modifier.weight(1f), small = true)
-                PrimaryButton("Hủy đơn", { onConfirm(if (pick == CancelReasons.lastIndex) other.ifBlank { CancelReasons.last() } else CancelReasons[pick]) },
-                    Modifier.weight(1f), small = true)
+            Text("Chuyển xong bạn báo mã giao dịch để tiệm đối chiếu (giờ mở cửa ${s.openHours}). Tiệm thấy tiền về thì đơn mới ghi đã nhận.",
+                style = Bakery.type.muted.copy(fontSize = 12.sp), color = c.muted, modifier = Modifier.padding(top = 10.dp))
+            Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                OutlineButton("Để sau", onClose, Modifier.weight(1f), small = true)
+                PrimaryButton("Tôi đã chuyển", onSent, Modifier.weight(1.3f), small = true)
             }
         }
     }
@@ -114,7 +101,7 @@ fun CancelDialog(orderId: String, onDismiss: () -> Unit, onConfirm: (String) -> 
 @Composable
 fun ReviewDialog(o: Order, onDismiss: () -> Unit, onSubmit: (Int, String) -> Unit) {
     val c = Bakery.colors
-    var stars by remember { mutableIntStateOf(5) }
+    var stars by remember { mutableIntStateOf(0) }
     var text by remember { mutableStateOf("") }
     Dialog(onDismissRequest = onDismiss) {
         Column(Modifier.clip(RoundedCornerShape(20.dp)).background(c.surface).padding(20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
@@ -129,8 +116,25 @@ fun ReviewDialog(o: Order, onDismiss: () -> Unit, onSubmit: (Int, String) -> Uni
             BakeryTextField(text, { text = it }, Modifier.padding(top = 8.dp), label = "Cảm nhận của bạn (không bắt buộc)", maxLength = 300)
             Row(Modifier.padding(top = 12.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 OutlineButton("Để sau", onDismiss, Modifier.weight(1f), small = true)
-                PrimaryButton("Gửi đánh giá", { onSubmit(stars, text) }, Modifier.weight(1f), small = true)
+                PrimaryButton("Gửi đánh giá", { onSubmit(stars, text) }, Modifier.weight(1f), small = true, enabled = stars > 0)
             }
+        }
+    }
+}
+
+/** Ảnh mẫu khách gửi kèm yêu cầu đặt riêng, xem to. */
+@Composable
+fun ReferencePhotoDialog(orderId: String, url: String, onClose: () -> Unit) {
+    val c = Bakery.colors
+    val model: Any = remember(url) { if (url.startsWith("data:image")) Base64.decode(url.substringAfter(","), Base64.DEFAULT) else url }
+    Dialog(onDismissRequest = onClose) {
+        Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(c.surface).padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("Ảnh mẫu · #$orderId", style = Bakery.type.title, modifier = Modifier.weight(1f))
+                TextLink("Đóng", onClose)
+            }
+            AsyncImage(model, "Ảnh mẫu khách gửi", Modifier.padding(top = 10.dp).fillMaxWidth().heightIn(max = 520.dp)
+                .clip(RoundedCornerShape(12.dp)), contentScale = ContentScale.Fit)
         }
     }
 }

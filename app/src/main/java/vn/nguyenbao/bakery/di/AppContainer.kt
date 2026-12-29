@@ -1,5 +1,11 @@
 package vn.nguyenbao.bakery.di
 
+import vn.nguyenbao.bakery.data.demo.DemoBankRepository
+import vn.nguyenbao.bakery.data.remote.WorkerBankService
+import vn.nguyenbao.bakery.domain.repository.BankRepository
+import vn.nguyenbao.bakery.data.demo.DemoContactRepository
+import vn.nguyenbao.bakery.data.firebase.FirestoreContactRepository
+import vn.nguyenbao.bakery.domain.repository.ContactRepository
 import vn.nguyenbao.bakery.domain.repository.ChatHistoryRepository
 import vn.nguyenbao.bakery.domain.repository.TestDataRepository
 import vn.nguyenbao.bakery.data.firebase.FirestoreChatHistoryRepository
@@ -71,6 +77,8 @@ class AppContainer(context: Context) {
     val cart = CartRepository()
     val favorites = FavoritesRepository(context.getSharedPreferences("favorites", Context.MODE_PRIVATE))
     val chats: ChatHistoryRepository = if (usesFirebase) FirestoreChatHistoryRepository() else DemoChatHistoryRepository()
+    val contacts: ContactRepository = if (usesFirebase) FirestoreContactRepository() else DemoContactRepository()
+    val bank: BankRepository = if (usesFirebase) WorkerBankService(BuildConfig.MODEL3D_URL) else DemoBankRepository(orders)
     val testData: TestDataRepository = if (usesFirebase) FirestoreTestDataRepository() 
         else DemoTestDataRepository(catalog as DemoCatalogRepository, orders as DemoOrderRepository, users as DemoUserAdminRepository)
 }

@@ -1,5 +1,12 @@
 package vn.nguyenbao.bakery.ui.cart
 
+import vn.nguyenbao.bakery.ui.components.PriceLabel
+import vn.nguyenbao.bakery.domain.model.needsTalk
+import vn.nguyenbao.bakery.domain.model.ASK_PRICE
+import vn.nguyenbao.bakery.ui.components.SectionCard
+import vn.nguyenbao.bakery.ui.orders.BriefForm
+import androidx.compose.runtime.saveable.rememberSaveable
+import vn.nguyenbao.bakery.ui.orders.FormDialog
 import vn.nguyenbao.bakery.domain.model.Shop
 import vn.nguyenbao.bakery.ui.components.Chip
 
@@ -117,7 +124,7 @@ data class Bill(val sub: Long, val ship: Long, val early: Long, val combo: Long,
 }
 
 @Composable
-fun CartScreen(onBrowse: () -> Unit, onPlaced: (String) -> Unit, contentPadding: PaddingValues) {
+fun CartScreen(onBrowse: () -> Unit, onPlaced: (String) -> Unit, onPolicy: (String) -> Unit, contentPadding: PaddingValues) {
     val vm = appViewModel { CartViewModel(it.cart, it.catalog, it.orders, it.auth, it.promos) }
     val lines by vm.lines.collectAsStateWithLifecycle()
     val c = Bakery.colors
@@ -126,7 +133,11 @@ fun CartScreen(onBrowse: () -> Unit, onPlaced: (String) -> Unit, contentPadding:
     val sub = bill.sub
     val ship = bill.ship
     val total = bill.total
+    val asks = vm.asks(lines)
     var pickVoucher by remember { mutableStateOf(false) }
+    // Giữ qua lúc khách mở chính sách rồi quay lại
+    var review by rememberSaveable { mutableStateOf(false) }
+    if (review && lines.isNotEmpty()) ReviewOrderDialog(vm, lines, bill, onPolicy, { review = false }) { vm.checkout(lines) { id -> review = false; onPlaced(id) } }
     if (pickVoucher) VoucherPicker(wallet, sub - bill.early - bill.combo, ship, vm.voucherId, { vm.voucherId = it; pickVoucher = false }, { pickVoucher = false })
 
     Column(Modifier.fillMaxSize().background(c.background)) {
@@ -137,6 +148,13 @@ fun CartScreen(onBrowse: () -> Unit, onPlaced: (String) -> Unit, contentPadding:
         }
         LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            if (asks) item {
+                BakeryCard(background = c.accentSoft) {
+                    Text("Bánh kem cần trao đổi trước", style = Bakery.type.title)
+                    Text("Bạn gửi yêu cầu, tiệm liên lạc để hỏi thêm rồi gửi phiếu chốt. Bạn đồng ý phiếu thì mới đặt cọc. Gửi yêu cầu chưa phải là mua.",
+                        style = Bakery.type.body, modifier = Modifier.padding(top = 4.dp))
+                }
+            }
             item { FreeShipProgress(sub, vm.delivery) }
             itemsIndexed(lines, key = { _, l -> l.item.key }) { i, l ->
                 Box(Modifier.appearIn(i)) { CartRow(l, { vm.changeQty(l.item.key, it) }, { vm.remove(l.item.key) }) }
@@ -173,22 +191,24 @@ fun CartScreen(onBrowse: () -> Unit, onPlaced: (String) -> Unit, contentPadding:
             item {
                 FieldLabel("Thời gian nhận")
                 ChipGroup(vm.slots.map(TimeUtil::receiveLabel), vm.slot, { vm.slot = it })
-                Text("Giao trong 2 giờ quanh TP Thái Nguyên. Mẻ bánh đầu tiên ra lò lúc 5 giờ sáng.", style = Bakery.type.muted.copy(fontSize = 12.sp),
+                Text((if (vm.leadHours > 2) "Giỏ có món cần đặt trước ${vm.leadHours} giờ. " else "") + if (asks) "Giờ này sẽ được chốt trong phiếu." else "Giờ nhận chắc chắn sau khi tiệm xác nhận đơn.", style = Bakery.type.muted.copy(fontSize = 12.sp),
                     color = Bakery.colors.muted, modifier = Modifier.padding(top = 6.dp))
             }
-            item {
+            if (asks) item { SectionCard("Kể cho tiệm về dịp này") { BriefForm(vm.brief) } }
+            if (!asks) item {
                 FieldLabel("Thanh toán")
-                OptionList(listOf(
+                val bank = Shop.settings.canTakeDeposit
+                OptionList(listOfNotNull(
                     OptionItem(PaymentMethod.COD.name, "Thanh toán khi nhận bánh", "Tiền mặt hoặc chuyển khoản khi nhận", icon = Ico.Wallet),
-                    OptionItem(PaymentMethod.DEPOSIT.name, "Đặt cọc 30%", "Chuyển khoản ${Pricing.deposit(total).vnd()} để tiệm giữ lịch", icon = Ico.Money),
+                    OptionItem(PaymentMethod.DEPOSIT.name, "Đặt cọc 30%", "Chuyển khoản ${Pricing.deposit(total).vnd()} để tiệm giữ lịch", icon = Ico.Money).takeIf { bank },
                 ), vm.payment.name) { vm.payment = PaymentMethod.valueOf(it) }
             }
             item { BakeryTextField(vm.note, { vm.note = it }, label = "Ghi chú", placeholder = "Ví dụ: gọi trước khi giao", maxLength = 200) }
             item {
                 BakeryCard {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        KeyValue("Tạm tính", sub.vnd())
-                        KeyValue("Phí giao hàng", if (ship > 0) ship.vnd() else "Miễn phí")
+                        KeyValue(if (asks) "Giá bánh" else "Tạm tính", if (asks) "Tiệm báo sau khi trao đổi" else sub.vnd())
+                        if (!asks) KeyValue("Phí giao hàng", if (ship > 0) ship.vnd() else "Miễn phí")
                         if (bill.early > 0) KeyValue("Đặt sớm Noel (−5%)", "−" + bill.early.vnd())
                         if (bill.combo > 0) KeyValue("Combo Noel", "−" + bill.combo.vnd())
                         // Chọn voucher trong ví
@@ -201,16 +221,59 @@ fun CartScreen(onBrowse: () -> Unit, onPlaced: (String) -> Unit, contentPadding:
                             else Text("›", style = Bakery.type.title, color = c.muted)
                         }
                         Divider()
-                        KeyValue("Tổng cộng", total.vnd(), emphasize = true)
+                        if (!asks) KeyValue("Tổng cộng", total.vnd(), emphasize = true)
+                        else Text((if (bill.voucherPicked != null) "Tiệm trừ voucher khi báo giá. " else "") + "Từng khoản ghi rõ trong phiếu chốt. Đồng ý phiếu rồi bạn cọc ${(ShopConfig.DEPOSIT_RATE * 100).toInt()}%.", style = Bakery.type.muted, color = c.muted)
                     }
                 }
             }
-            vm.error?.let { e -> item { Text(e, color = c.bad, style = Bakery.type.body) } }
         }
+        androidx.compose.runtime.LaunchedEffect(vm.brief.problem, vm.address, vm.delivery, vm.slot, lines) { vm.clearError() }
+        // Báo ngay trên nút: để cuối trang thì khách bấm mà không thấy gì xảy ra
+        vm.error?.let { Text(it, Modifier.fillMaxWidth().background(c.surface).padding(horizontal = 18.dp, vertical = 8.dp), color = c.bad, style = Bakery.type.body) }
         ActionBar(Modifier.padding(bottom = contentPadding.calculateBottomPadding())) {
-            Column { Text("Tổng cộng", style = Bakery.type.muted, color = c.muted); Price(total, 17f) }
-            PrimaryButton("Đặt hàng", { vm.checkout(lines, onPlaced) }, Modifier.weight(1f), loading = vm.placing)
+            Column { Text(if (asks) "Giá" else "Tổng cộng", style = Bakery.type.muted, color = c.muted); if (asks) Text(ASK_PRICE, style = Bakery.type.price.copy(fontSize = 17.sp), color = c.primary) else Price(total, 17f) }
+            PrimaryButton(if (asks) "Xem lại yêu cầu" else "Xem lại đơn", { review = vm.check(lines) }, Modifier.weight(1f), loading = vm.placing)
         }
+    }
+}
+
+/** Bước cuối trước khi gửi: khách soát lại món, tiền, chỗ và giờ nhận, rồi mới gửi đề nghị đặt bánh. */
+@Composable
+private fun ReviewOrderDialog(vm: CartViewModel, lines: List<CartLine>, bill: Bill, onPolicy: (String) -> Unit, onDismiss: () -> Unit, onSend: () -> Unit) {
+    val c = Bakery.colors
+    val asks = vm.asks(lines)
+    FormDialog(if (asks) "Kiểm tra lại yêu cầu" else "Kiểm tra lại đơn",
+        if (asks) "Gửi xong tiệm sẽ liên lạc để trao đổi. Chưa chốt phiếu thì bạn chưa mất khoản nào, hủy lúc nào cũng được." else "Gửi xong tiệm mới xem và xác nhận. Chưa xác nhận thì bạn hủy lúc nào cũng được.",
+        if (vm.placing) "Đang gửi…" else if (asks) "Gửi yêu cầu" else "Gửi đơn", !vm.placing, onDismiss, onSend, dismiss = "Sửa lại") {
+        lines.forEach { l ->
+            KeyValue("${l.item.quantity} × ${l.product.name}", if (l.product.needsTalk) ASK_PRICE else l.total.vnd())
+            Text(l.optionText.replace(" · ", ", ") + if (l.item.cakeText.isNotBlank()) ", chữ “${l.item.cakeText}”" else "", style = Bakery.type.muted, color = c.muted, modifier = Modifier.padding(bottom = 6.dp))
+        }
+        Divider(Modifier.padding(vertical = 6.dp))
+        if (!asks) KeyValue("Phí giao", if (bill.ship > 0) bill.ship.vnd() else "0đ")
+        bill.voucherPicked?.takeIf { asks }?.let { KeyValue("Voucher", it.title) }
+        if (bill.discount > 0) KeyValue("Giảm", "−" + bill.discount.vnd(), Modifier.padding(top = 4.dp))
+        KeyValue(if (asks) "Giá" else "Tổng cộng", if (asks) "Tiệm báo sau khi trao đổi" else bill.total.vnd(), Modifier.padding(top = 4.dp), emphasize = true)
+        Divider(Modifier.padding(vertical = 8.dp))
+        KeyValue("Nhận bánh", if (vm.delivery == DeliveryMethod.SHIP) "Giao tận nơi" else "Tại tiệm")
+        Text(if (vm.delivery == DeliveryMethod.SHIP) vm.address.trim() else Shop.settings.address, style = Bakery.type.muted, color = c.muted)
+        KeyValue("Thời gian", TimeUtil.receiveLabel(vm.slots[vm.slot]), Modifier.padding(top = 4.dp))
+        if (asks) vm.brief.toBrief().let { b ->
+            KeyValue("Dịp", "${b.occasion}, ${b.people}", Modifier.padding(top = 4.dp))
+            KeyValue("Dị ứng, kiêng", b.allergy, Modifier.padding(top = 4.dp))
+            KeyValue("Tiệm liên lạc", b.contact.label, Modifier.padding(top = 4.dp))
+        }
+        KeyValue("Trả tiền", if (asks) "Cọc sau khi đồng ý phiếu" else if (vm.payment == PaymentMethod.DEPOSIT) "Cọc ${Pricing.deposit(bill.total).vnd()} sau khi tiệm nhận đơn" else "Khi nhận bánh", Modifier.padding(top = 4.dp))
+        if (vm.note.isNotBlank()) KeyValue("Ghi chú", vm.note.trim(), Modifier.padding(top = 4.dp))
+        if (vm.canAskRemind) Row(Modifier.padding(top = 8.dp).clickable { vm.remind = !vm.remind }, verticalAlignment = Alignment.CenterVertically) {
+            Checkbox(vm.remind, { vm.remind = it })
+            Text("Cho tiệm nhắn nhắc tôi khi gần tới dịp này năm sau", style = Bakery.type.body)
+        }
+        Text("${if (asks) "Gửi yêu cầu" else "Gửi đơn"} là bạn đồng ý với các quy định:", style = Bakery.type.muted, color = c.muted, modifier = Modifier.padding(top = 8.dp))
+        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+            TextLink("Đặt bánh", { onPolicy("terms") }); TextLink("Đặt cọc", { onPolicy("payment") }); TextLink("Hủy và hoàn tiền", { onPolicy("refund") })
+        }
+        vm.error?.let { Text(it, color = c.bad, style = Bakery.type.body, modifier = Modifier.padding(top = 6.dp)) }
     }
 }
 
@@ -256,9 +319,9 @@ private fun CartRow(l: CartLine, onQty: (Int) -> Unit, onRemove: () -> Unit) {
                 }
                 Text(l.optionText + if (l.item.cakeText.isNotBlank()) " · “${l.item.cakeText}”" else "",
                     style = Bakery.type.muted, color = c.muted, modifier = Modifier.padding(top = 2.dp, bottom = 8.dp))
-                if (!l.product.available) Text("Đã ngừng bán", style = Bakery.type.label, color = c.bad, modifier = Modifier.padding(bottom = 6.dp))
+                if (!l.product.available) Text(if (l.product.visible) "Tạm hết" else "Đã ngừng bán", style = Bakery.type.label, color = c.bad, modifier = Modifier.padding(bottom = 6.dp))
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f)) { Price(l.total) }
+                    Box(Modifier.weight(1f)) { if (l.product.needsTalk) PriceLabel(l.product, 14f) else Price(l.total) }
                     Spacer(Modifier.width(8.dp))
                     Stepper(l.item.quantity, { onQty(-1) }, { onQty(1) }, small = true)
                 }

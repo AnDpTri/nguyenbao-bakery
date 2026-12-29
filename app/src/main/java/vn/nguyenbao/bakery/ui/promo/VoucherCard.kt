@@ -183,8 +183,8 @@ private fun GiftCardVoucher(v: Voucher, action: (@Composable () -> Unit)?) {
             drawRoundRect(Gold, cornerRadius = CornerRadius(10.dp.toPx()), style = Stroke(1.dp.toPx()))
         }
         // logo chìm góc phải
-        Image(painterResource(R.drawable.logo_fg), null, Modifier.align(Alignment.CenterEnd).offset(x = 26.dp).size(140.dp)
-            .rotate(-12f), alpha = .10f)
+        Image(painterResource(R.drawable.logo_fg), null, Modifier.align(Alignment.CenterEnd).offset(x = 30.dp).size(108.dp)
+            .rotate(-12f), alpha = .07f)
         Row(Modifier.fillMaxSize().padding(horizontal = 20.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.width(92.dp)) {
                 Text(small, style = Bakery.type.muted.copy(fontSize = 10.sp, letterSpacing = 2.sp, fontWeight = FontWeight.SemiBold), color = Gold)

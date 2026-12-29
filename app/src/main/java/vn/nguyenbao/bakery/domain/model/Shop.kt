@@ -19,7 +19,16 @@ data class ShopSettings(
     val acceptingOrders: Boolean = true,
     /** Thông báo ngắn hiện ở giỏ hàng, ví dụ "Tiệm nghỉ Tết từ 28/1 đến 3/2" */
     val notice: String = "",
+    /** Thông tin pháp lý, tiệm tự điền theo giấy tờ thật; để trống thì khách thấy "Tiệm chưa cung cấp" */
+    val legalName: String = "",
+    val ownerName: String = "",
+    val businessNo: String = "",
+    val foodCert: String = "",
+    val email: String = "",
 ) {
+    /** Các mục pháp lý còn trống, nhắc quản trị ở trang tổng quan */
+    val missingLegal get() = listOf("Tên đăng ký kinh doanh" to legalName, "Người đại diện" to ownerName, "Mã số hộ kinh doanh / thuế" to businessNo,
+        "Giấy an toàn thực phẩm" to foodCert, "Email" to email).filter { it.second.isBlank() }.map { it.first }
     val canTakeDeposit get() = bankAccount.isNotBlank() && bankBin.isNotBlank()
 }
 

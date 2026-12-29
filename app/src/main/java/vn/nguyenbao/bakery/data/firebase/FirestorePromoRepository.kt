@@ -87,10 +87,10 @@ class FirestorePromoRepository(
 
     override suspend fun markUsed(v: Voucher, year: Int) = attempt { save(_profile.value.afterUse(v, year)) }
 
-    override suspend fun recordFirstOrder(user: UserProfile) = attempt {
+    override suspend fun recordFirstOrder(user: UserProfile, orderId: String) = attempt {
         val ref = _profile.value.referredBy
         if (ref.isNotBlank()) db.collection("referralCredits").document(user.uid)
-            .set(mapOf("referrerCode" to ref, "friendName" to user.shortName, "createdAt" to FieldValue.serverTimestamp())).await()
+            .set(mapOf("referrerCode" to ref, "friendName" to user.shortName, "orderId" to orderId, "createdAt" to FieldValue.serverTimestamp())).await()
     }
 
     private fun encode(p: PromoProfile): Map<String, Any> = mapOf(

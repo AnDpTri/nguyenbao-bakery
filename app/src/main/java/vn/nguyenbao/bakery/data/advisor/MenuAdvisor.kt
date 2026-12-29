@@ -1,5 +1,15 @@
 package vn.nguyenbao.bakery.data.advisor
 
+import vn.nguyenbao.bakery.domain.model.needsTalk
+import vn.nguyenbao.bakery.domain.model.missingFor
+import vn.nguyenbao.bakery.domain.model.dealOf
+import vn.nguyenbao.bakery.domain.model.Side
+import vn.nguyenbao.bakery.domain.model.ShopDraft
+import vn.nguyenbao.bakery.domain.model.OrderFlow
+import vn.nguyenbao.bakery.domain.model.Order
+import vn.nguyenbao.bakery.domain.model.LogType
+import vn.nguyenbao.bakery.domain.model.ContactWay
+import vn.nguyenbao.bakery.domain.model.Contact
 import vn.nguyenbao.bakery.domain.model.Shop
 import android.graphics.Bitmap
 import java.text.Normalizer
@@ -41,13 +51,13 @@ class MenuAdvisor : AdvisorRepository {
         if ("giao" in t || "ship" in t) return msg(
             "Tiệm giao nội thành Thái Nguyên, phí ${Shop.settings.shippingFee.vnd()}, miễn phí cho đơn từ ${Shop.settings.freeShipFrom.vnd()}. Nhận tại tiệm thì không mất phí.")
         if (Regex("\\bcoc\\b").containsMatchIn(t)) return msg(
-            "Bánh đặt riêng cần cọc 30% sau khi bạn chốt giá. Bánh có sẵn thì trả khi nhận cũng được.")
+            "Bánh kem và bánh đặt riêng cần cọc 30% sau khi bạn đồng ý phiếu chốt. Bánh mì, pizza, burger thì trả khi nhận cũng được.")
         if (Regex("\\bhuy\\b").containsMatchIn(t)) return msg(
             "Bạn tự hủy được trong mục Đơn hàng khi tiệm chưa xác nhận. Tiệm đã nhận làm thì bạn gọi ${Shop.settings.phone} giúp tiệm nhé.")
         if ("gio" in t.split(' ') || "mo cua" in t) return msg(
             "Tiệm mở cửa ${Shop.settings.openHours} mỗi ngày. Bánh đặt riêng cần đặt trước ít nhất ${ShopConfig.CUSTOM_LEAD_DAYS} ngày.")
         if ("dat" in t && ("rieng" in t || "yeu cau" in t || "thiet ke" in t)) return msg(
-            "Bạn vào mục Đặt riêng và mô tả chiếc bánh mong muốn, tiệm sẽ báo giá trong 30 phút.", custom = true)
+            "Bạn vào mục Đặt riêng và mô tả chiếc bánh mong muốn, người của tiệm sẽ trao đổi với bạn trong giờ mở cửa.", custom = true)
 
         val budget = AdvisorGuards.maxBudget(question)
         val people = Regex("""(\d+)\s*(nguoi|ng\b)""").find(t)?.groupValues?.get(1)?.toIntOrNull()
@@ -66,25 +76,30 @@ class MenuAdvisor : AdvisorRepository {
         }
 
         if (budget == null && hits.isEmpty() && catHits.isEmpty() && people == null) return msg(
-            "Em chưa rõ lắm. Bạn cho em biết dịp, số người, vị và tầm giá, hoặc bấm gợi ý bên dưới nhé.")
+            "Em chưa rõ lắm. Bạn cho em biết dịp, số người, vị và tầm giá, hoặc nhắn thẳng cho người của tiệm nhé.").copy(suggestHuman = true)
 
         var list = menu.filter { it.available }
         if (hits.isNotEmpty()) list = list.filter { p -> p.id in hits || normalize(p.name).let { n -> words.any { (k, _) -> k in n } } }
         else if (catHits.isNotEmpty()) list = list.filter { it.categoryId in catHits }
         if (people != null) list = list.filter { it.sized }
-        if (budget != null) list = list.filter { priceFor(it, sizeIndex) <= budget }
+        // Chỉ món có giá niêm yết mới nói được là vừa tầm tiền. Bánh kem tiệm báo giá từng chiếc: chỉ đưa ra khi khách hỏi bánh kem hoặc không còn món nào khác
+        if (budget != null) list = list.filter { it.needsTalk || it.price <= budget }.let { l ->
+            l.filterNot { it.needsTalk }.takeIf { it.isNotEmpty() && people == null && hits.isEmpty() && "kem" !in catHits } ?: l }
 
         if (list.isEmpty()) return msg(
             "Hiện tủ bánh chưa có mẫu đúng ý bạn. Bạn có thể nới tầm giá, hoặc vào Đặt riêng để tiệm làm theo yêu cầu.", custom = true)
 
-        val ranked = list.sortedWith(compareByDescending<Product> { it.sized }.thenByDescending { it.sold })
+        val ranked = list.sortedWith(compareByDescending<Product> { it.sized }.thenByDescending { it.bestSeller })
         val picks = ranked.take(2)
         val intro = buildString {
             if (people != null) append("Bánh ${ShopConfig.sizes[sizeIndex].label} đủ cho ${ShopConfig.sizes[sizeIndex].people}. ")
-            append(if (ranked.size > picks.size) "Có ${ranked.size} mẫu phù hợp${if (budget != null) " trong tầm giá" else ""}. Đây là ${picks.size} mẫu được đặt nhiều nhất:"
-                   else if (picks.size == 1) "Mẫu này hợp với bạn:" else "Hai mẫu này hợp với bạn:")
+            append(if (budget != null && picks.any { it.needsTalk }) "Bánh kem tiệm báo giá theo từng chiếc nên em chưa chắc mẫu nào vừa tầm tiền. Bạn xem thử, thích mẫu nào thì gọi người của tiệm để hỏi giá nhé."
+                   else if (ranked.size > picks.size) "Có ${ranked.size} mẫu phù hợp${if (budget != null) " trong tầm giá" else ""}. Đây là ${picks.size} mẫu để bạn xem trước."
+                   else if (picks.size == 1) "Mẫu này hợp với bạn." else "Hai mẫu này hợp với bạn.")
+            if (budget != null && picks.none { it.needsTalk }) append(" Bánh kem thì tiệm báo giá theo từng chiếc.")
+            if (budget == null && picks.any { it.needsTalk }) append(" Bánh kem tiệm báo giá khi trao đổi với bạn.")
         }
-        return msg(intro, picks.map { ProductSuggestion(it.id, if (it.sized) sizeIndex else 0) })
+        return msg(intro, picks.map { ProductSuggestion(it.id, if (it.sized) sizeIndex else 0) }).copy(suggestHuman = budget != null && picks.any { it.needsTalk })
     }
 
     override suspend fun draftCustomCake(description: String): CustomDraft { delay(400); return draft(description) }
@@ -150,14 +165,20 @@ class MenuAdvisor : AdvisorRepository {
             budget = d.budgetIndex,
             date = dateLabels.indexOfFirst { normalize(it) in t || TimeUtil.shortDate(dates[dateLabels.indexOf(it)]) in t }.takeIf { it >= 0 },
             time = ShopConfig.customTimes.indexOfFirst { tm -> tm in t || (tm.substringBefore(':').trimStart('0') + "h") in t.replace(" ", "") }.takeIf { it >= 0 },
+            occasion = occasionOf(t),
+            people = Regex("""(\d+)\s*(nguoi|ng\b|khach)""").find(t)?.groupValues?.get(1)?.let { "$it người" },
             delivery = when { "giao" in t || "ship" in t -> DeliveryMethod.SHIP; "tai tiem" in t || "den lay" in t || "toi lay" in t || "qua lay" in t -> DeliveryMethod.PICKUP; else -> null },
         )
         // Câu trả lời tự do cho mục vừa hỏi
         when (lastAsked) {
+            "occasion" -> parsed = parsed.copy(occasion = parsed.occasion ?: userText.trim().take(60))
+            "allergy" -> parsed = parsed.copy(allergy = if (t.trim().startsWith("khong") || t.trim() == "ko") "Không có" else userText.trim().take(200))
+            "contact" -> parsed = parsed.copy(contact = when { "zalo" in t -> ContactWay.ZALO; "goi" in t || "dien thoai" in t -> ContactWay.CALL; else -> ContactWay.APP })
             "cakeText" -> parsed = parsed.copy(cakeText = if (t.trim() in setOf("khong", "ko", "khong can")) "" else userText.trim().take(ShopConfig.CAKE_TEXT_MAX))
             "address" -> parsed = parsed.copy(address = userText.trim().take(120))
             else -> if (d.cakeText != null && Regex("[\"“”]").containsMatchIn(userText)) parsed = parsed.copy(cakeText = d.cakeText)
         }
+        if (lastAsked != "allergy" && AdvisorGuards.mentionsAllergy(userText)) parsed = parsed.copy(allergy = userText.trim().take(200))
         if (lastAsked == null && d.cakeText != null) parsed = parsed.copy(cakeText = d.cakeText)
         val merged = form.merge(parsed).let { f -> if (f.tiers == null && f.size != null) f.copy(tiers = 0) else f }
             .let { f -> if (f.filling == null && f.base != null) f.copy(filling = 0) else f }
@@ -165,7 +186,7 @@ class MenuAdvisor : AdvisorRepository {
         val (question, quick) = questionFor(next, dateLabels)
         val ack = if (merged != form) "Em đã ghi lại. " else ""
         return CustomAgentReply(
-            text = if (next == null) "Phiếu đã đủ thông tin. Bạn xem lại phía trên, nếu ổn thì bấm \"Gửi yêu cầu báo giá\", tiệm sẽ báo giá trong 30 phút."
+            text = if (next == null) "Phiếu đã đủ thông tin. Bạn xem lại phía trên, nếu ổn thì bấm \"Gửi yêu cầu\". Người của tiệm sẽ trao đổi thêm rồi gửi phiếu chốt."
                    else ack + question,
             form = merged, quickReplies = quick, source = sourceName,
         )
@@ -173,6 +194,9 @@ class MenuAdvisor : AdvisorRepository {
 
     /** Câu hỏi và gợi ý trả lời nhanh cho từng mục còn thiếu. */
     fun questionFor(field: String?, dateLabels: List<String>): Pair<String, List<String>> = when (field) {
+        "occasion" -> "Bánh dùng cho dịp gì ạ?" to listOf("Sinh nhật", "Mừng thọ", "Kỷ niệm", "Tân gia, khai trương")
+        "allergy" -> "Có ai dị ứng hay phải kiêng gì không?" to listOf("Không ai")
+        "contact" -> "Người của tiệm liên lạc với bạn bằng cách nào tiện nhất?" to ContactWay.entries.map { it.label }
         "size" -> "Bánh cho khoảng bao nhiêu người?" to listOf("6–8 người", "10 người", "14 người", "Trên 20 người")
         "base" -> "Bạn chọn cốt bánh vị gì?" to ShopConfig.customBases
         "color" -> "Bạn muốn bánh tông màu gì?" to ShopConfig.customColors.map { it.first }.take(4)
@@ -184,14 +208,33 @@ class MenuAdvisor : AdvisorRepository {
         else -> "" to emptyList()
     }
 
+    private fun occasionOf(t: String) = when {
+        "sinh nhat" in t -> "Sinh nhật"; "mung tho" in t || "chuc tho" in t -> "Mừng thọ"; "ky niem" in t || "cuoi" in t -> "Kỷ niệm"
+        "day thang" in t || "thoi noi" in t -> "Đầy tháng, thôi nôi"; "tan gia" in t || "khai truong" in t -> "Tân gia, khai trương"; else -> null
+    }
+
+    override suspend fun draftForShop(o: Order): ShopDraft { delay(300); return shopDraft(o) }
+
+    /** Nháp theo luật: chào, nhắc đúng yêu cầu của khách, hỏi điều còn thiếu. Không hứa giờ, không nói giá. */
+    fun shopDraft(o: Order): ShopDraft {
+        val missing = missingFor(o)
+        val hello = if (o.log.any { it.type == LogType.MESSAGE && it.side == Side.SHOP }) "" else "Chào ${o.customerName}, tiệm nhận được yêu cầu của bạn: ${dealOf(o).cake}, nhận ${TimeUtil.receiveLabel(o.receiveAt)}. "
+        val ask = if (missing.isEmpty()) "Bạn còn muốn dặn gì về trang trí hay độ ngọt không? Xong tiệm gửi phiếu chốt để bạn xem."
+            else "Bạn cho tiệm hỏi thêm: " + missing.joinToString("; ") { it.replaceFirstChar(Char::lowercase) } + "?"
+        return ShopDraft(missing, (hello + ask).take(OrderFlow.TEXT_MAX), dealOf(o), "mẫu câu có sẵn")
+    }
+
+    override suspend fun draftContactReply(c: Contact): String { delay(300); return contactDraft(c) }
+    fun contactDraft(c: Contact) = if (AdvisorGuards.mentionsAllergy(c.messages.lastOrNull { it.side == Side.CUSTOMER }?.text.orEmpty()))
+        "Chào ${c.name}, tiệm đã nhận tin về dị ứng. Bạn cho tiệm biết cụ thể cần tránh chất gì và mức độ, để tiệm kiểm tra nguyên liệu rồi trả lời chắc chắn nhé."
+        else "Chào ${c.name}, tiệm đã nhận tin của bạn. Bạn cho tiệm biết thêm dịp dùng, số người ăn và ngày cần bánh nhé."
+
     override suspend fun generateCakeImage(form: CustomForm): Result<Bitmap> =
         FreeCakeImage.generate(CakeImagePrompt.of(form))
             .onSuccess { lastImageSource = "free" }
 
     override var lastImageSource: String = ""
         private set
-
-    private fun priceFor(p: Product, sizeIndex: Int) = p.price + if (p.sized) ShopConfig.sizes[sizeIndex].extra else 0
 
     companion object {
         /** Bỏ dấu tiếng Việt, chữ thường: "Dưới 300K" -> "duoi 300k" */

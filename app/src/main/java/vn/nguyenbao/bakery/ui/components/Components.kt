@@ -2,6 +2,8 @@
 
 package vn.nguyenbao.bakery.ui.components
 
+import vn.nguyenbao.bakery.ui.theme.LocalFlat
+import vn.nguyenbao.bakery.ui.theme.LocalPlain
 import android.util.Base64
 
 import androidx.annotation.DrawableRes
@@ -70,6 +72,8 @@ import coil.compose.AsyncImage
 import vn.nguyenbao.bakery.R
 import vn.nguyenbao.bakery.domain.model.OrderStatus
 import vn.nguyenbao.bakery.domain.model.Product
+import vn.nguyenbao.bakery.domain.model.ASK_PRICE
+import vn.nguyenbao.bakery.domain.model.needsTalk
 import vn.nguyenbao.bakery.domain.model.vnd
 import vn.nguyenbao.bakery.ui.season.ParticleKind
 import vn.nguyenbao.bakery.ui.season.Season
@@ -117,6 +121,30 @@ fun cakeDrawable(key: String): Int = when (key) {
     "money" -> R.drawable.cake_money
     "car" -> R.drawable.cake_car
     "funny" -> R.drawable.cake_funny
+    // Bánh tiệm đã làm (SeedData.shopCakes)
+    "shop_18" -> R.drawable.shop_cake_18
+    "shop_19" -> R.drawable.shop_cake_19
+    "shop_20" -> R.drawable.shop_cake_20
+    "shop_21" -> R.drawable.shop_cake_21
+    "shop_23" -> R.drawable.shop_cake_23
+    "shop_26" -> R.drawable.shop_cake_26
+    "shop_27" -> R.drawable.shop_cake_27
+    "shop_29" -> R.drawable.shop_cake_29
+    "shop_30" -> R.drawable.shop_cake_30
+    "shop_31" -> R.drawable.shop_cake_31
+    "shop_32" -> R.drawable.shop_cake_32
+    "shop_33" -> R.drawable.shop_cake_33
+    "shop_35" -> R.drawable.shop_cake_35
+    "shop_36" -> R.drawable.shop_cake_36
+    "shop_37" -> R.drawable.shop_cake_37
+    "shop_38" -> R.drawable.shop_cake_38
+    "shop_39" -> R.drawable.shop_cake_39
+    "shop_40" -> R.drawable.shop_cake_40
+    "shop_41" -> R.drawable.shop_cake_41
+    "shop_42" -> R.drawable.shop_cake_42
+    "shop_43" -> R.drawable.shop_cake_43
+    "shop_44" -> R.drawable.shop_cake_44
+    "shop_45" -> R.drawable.shop_cake_45
     else -> R.drawable.cake_bow // gồm cả mã ảnh của thực đơn cũ còn trong đơn hàng
 }
 
@@ -150,15 +178,14 @@ fun Logo(size: Dp = 40.dp) {
 
 // ---------------------------------------------------------------- Chữ
 
-/** "Từ 250.000đ" cho bánh kem, "65.000đ/miếng" cho món bán theo đơn vị. */
+/** "Liên hệ" cho bánh kem, "65.000đ/miếng" cho món bán theo đơn vị. */
 @Composable
 fun PriceLabel(product: Product, fontSizeSp: Float = 13.5f, color: Color = Bakery.colors.primary) {
     val c = Bakery.colors
     Text(
         buildAnnotatedString {
-            if (product.sized) append("Từ ")
-            append(product.price.vnd())
-            if (!product.sized && product.unit.isNotBlank()) {
+            append(if (product.needsTalk) ASK_PRICE else product.price.vnd())
+            if (!product.needsTalk && product.unit.isNotBlank()) {
                 withStyle(SpanStyle(color = c.muted, fontWeight = FontWeight.Medium, fontSize = (fontSizeSp * 0.82f).sp)) { append("/" + product.unit) }
             }
         },
@@ -196,7 +223,7 @@ fun PrimaryButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
     val c = Bakery.colors
     val interaction = remember { MutableInteractionSource() }
     Surface(interactionSource = interaction, 
-        onClick = onClick, enabled = enabled && !loading, shape = BakeryShapes.button,
+        onClick = onClick, enabled = enabled && !loading, shape = if (LocalPlain.current) RoundedCornerShape(8.dp) else BakeryShapes.button,
         color = if (enabled) c.primary else c.muted, contentColor = c.onPrimary,
         modifier = modifier.pressBounce(interaction).heightIn(min = if (small) 38.dp else 48.dp),
     ) { ButtonContent(text, icon, loading, small, c.onPrimary) }
@@ -207,7 +234,7 @@ fun OutlineButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
     val c = Bakery.colors
     val interaction = remember { MutableInteractionSource() }
     Surface(interactionSource = interaction, 
-        onClick = onClick, enabled = enabled, shape = BakeryShapes.button, color = Color.Transparent, contentColor = c.primary,
+        onClick = onClick, enabled = enabled, shape = if (LocalPlain.current) RoundedCornerShape(8.dp) else BakeryShapes.button, color = Color.Transparent, contentColor = c.primary,
         border = BorderStroke(1.5.dp, c.primary), modifier = modifier.pressBounce(interaction).heightIn(min = if (small) 38.dp else 48.dp),
     ) { ButtonContent(text, icon, false, small, c.primary) }
 }
@@ -216,7 +243,7 @@ fun OutlineButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifi
 fun SoftButton(text: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: Ico? = null, small: Boolean = true) {
     val c = Bakery.colors
     val interaction = remember { MutableInteractionSource() }
-    Surface(interactionSource = interaction, onClick = onClick, shape = BakeryShapes.button, color = c.soft, contentColor = c.primary,
+    Surface(interactionSource = interaction, onClick = onClick, shape = if (LocalPlain.current) RoundedCornerShape(8.dp) else BakeryShapes.button, color = c.soft, contentColor = c.primary,
         modifier = modifier.pressBounce(interaction).heightIn(min = if (small) 38.dp else 48.dp)) { ButtonContent(text, icon, false, small, c.primary) }
 }
 
@@ -258,7 +285,7 @@ fun Chip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifie
     val c = Bakery.colors
     val interaction = remember { MutableInteractionSource() }
     Surface(interactionSource = interaction, 
-        onClick = onClick, shape = if (sub == null) BakeryShapes.pill else RoundedCornerShape(16.dp),
+        onClick = onClick, shape = if (LocalPlain.current) RoundedCornerShape(8.dp) else if (sub == null) BakeryShapes.pill else RoundedCornerShape(16.dp),
         color = if (selected) c.primary else c.surface, contentColor = if (selected) c.onPrimary else c.text,
         border = BorderStroke(1.dp, if (selected) c.primary else c.border), modifier = modifier.pressBounce(interaction).heightIn(min = 36.dp),
     ) {
@@ -276,7 +303,8 @@ fun Chip(text: String, selected: Boolean, onClick: () -> Unit, modifier: Modifie
 
 @Composable
 fun ChipGroup(options: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
-    FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    // Mỗi nút đã có vùng chạm 48dp nên các hàng không cần cách thêm
+    FlowRow(modifier, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         options.forEachIndexed { i, s -> Chip(s, i == selected, { onSelect(i) }) }
     }
 }
@@ -331,9 +359,17 @@ fun Stepper(value: Int, onMinus: () -> Unit, onPlus: () -> Unit, small: Boolean 
 fun BakeryCard(modifier: Modifier = Modifier, padding: PaddingValues = PaddingValues(14.dp), background: Color = Bakery.colors.surface,
                bordered: Boolean = true, onClick: (() -> Unit)? = null, content: @Composable () -> Unit) {
     val c = Bakery.colors
+    if (LocalFlat.current) {
+        Column(modifier.fillMaxWidth().background(c.surface).then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)) {
+            Column(Modifier.padding(horizontal = 18.dp, vertical = 16.dp)) { content() }
+            Divider()
+        }
+        return
+    }
+    val shape = if (LocalPlain.current) RoundedCornerShape(10.dp) else BakeryShapes.card
     Box(
-        modifier.fillMaxWidth().clip(BakeryShapes.card).background(background)
-            .then(if (bordered) Modifier.border(1.dp, c.border, BakeryShapes.card) else Modifier)
+        modifier.fillMaxWidth().clip(shape).background(background)
+            .then(if (bordered) Modifier.border(1.dp, c.border, shape) else Modifier)
             .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier)
             .padding(padding),
     ) { Column { content() } }
@@ -343,7 +379,7 @@ fun BakeryCard(modifier: Modifier = Modifier, padding: PaddingValues = PaddingVa
 fun SectionCard(title: String, hint: String? = null, content: @Composable () -> Unit) {
     BakeryCard {
         Row(Modifier.fillMaxWidth().padding(bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text(title, style = Bakery.type.title, modifier = Modifier.weight(1f))
+            Text(title, style = if (LocalFlat.current) Bakery.type.h2 else Bakery.type.title, modifier = Modifier.weight(1f))
             if (hint != null) Text(hint, style = Bakery.type.muted, color = Bakery.colors.muted)
         }
         content()
@@ -351,30 +387,46 @@ fun SectionCard(title: String, hint: String? = null, content: @Composable () -> 
 }
 
 @Composable
-fun StatusBadge(status: OrderStatus, isCustom: Boolean = false) {
+fun StatusBadge(status: OrderStatus, needsQuote: Boolean = false) {
     val c = Bakery.colors
     val (bg, fg) = when (status) {
         OrderStatus.WAITING -> c.warnSoft to c.warn
-        OrderStatus.QUOTED -> c.accentSoft to c.accentInk
-        OrderStatus.IN_PROGRESS -> c.soft to c.primary
+        OrderStatus.QUOTED, OrderStatus.AWAITING_DEPOSIT -> c.accentSoft to c.accentInk
+        OrderStatus.CONFIRMED, OrderStatus.IN_PROGRESS -> c.soft to c.primary
         OrderStatus.READY, OrderStatus.DELIVERING -> c.infoSoft to c.info
         OrderStatus.DONE -> c.okSoft to c.ok
         OrderStatus.CANCELLED -> c.badSoft to c.bad
     }
-    // Đơn đặt riêng chưa có giá: hiển thị "Chờ báo giá" cho rõ việc đang chờ
-    val label = if (isCustom && status == OrderStatus.WAITING) "Chờ báo giá" else status.label
+    val label = when {
+        // Khách đọc thì nói với khách, không gọi khách là "khách"
+        status == OrderStatus.QUOTED && !LocalPlain.current -> "Chờ bạn chốt"
+        status != OrderStatus.WAITING -> status.label
+        needsQuote -> "Đang trao đổi"
+        else -> "Chờ xác nhận"
+    }
+    // Phía tiệm: chấm màu và chữ thường, để cả danh sách yên và chỉ việc bất thường nổi lên
+    if (LocalPlain.current) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(8.dp).clip(CircleShape).background(when (status) {
+                OrderStatus.WAITING -> c.warn; OrderStatus.DONE -> c.ok; OrderStatus.CANCELLED -> c.border; else -> c.muted }))
+            Text(label, style = Bakery.type.muted, color = c.text, maxLines = 1, modifier = Modifier.padding(start = 6.dp))
+        }
+        return
+    }
     Text(label, style = Bakery.type.muted.copy(fontWeight = FontWeight.SemiBold, fontSize = 12.sp), color = fg,
-        maxLines = 1, modifier = Modifier.clip(BakeryShapes.pill).background(bg).padding(horizontal = 10.dp, vertical = 3.dp))
+        maxLines = 1, modifier = Modifier.clip(if (LocalPlain.current) RoundedCornerShape(4.dp) else BakeryShapes.pill).background(bg).padding(horizontal = 8.dp, vertical = 3.dp))
 }
 
 @Composable
 fun KeyValue(key: String, value: String, modifier: Modifier = Modifier, emphasize: Boolean = false) {
+    // Giá trị dài (địa chỉ) thì để giá trị xuống dòng, không ép nhãn hẹp tới mức mất chữ
+    val longValue = value.length > 24 && value.length > key.length
     Row(modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
         Text(key, style = if (emphasize) Bakery.type.title else Bakery.type.body, color = if (emphasize) Bakery.colors.text else Bakery.colors.muted,
-            modifier = Modifier.weight(1f, fill = false))
+            modifier = if (longValue) Modifier else Modifier.weight(1f, fill = false))
         Spacer(Modifier.width(12.dp))
         Text(value, style = if (emphasize) Bakery.type.price.copy(fontSize = 17.sp, color = Bakery.colors.primary) else Bakery.type.body,
-            textAlign = TextAlign.End)
+            textAlign = TextAlign.End, modifier = if (longValue) Modifier.weight(1f) else Modifier)
     }
 }
 
@@ -425,7 +477,7 @@ fun BakeryTextField(
     value: String, onValueChange: (String) -> Unit, modifier: Modifier = Modifier, label: String? = null,
     placeholder: String = "", singleLine: Boolean = true, minLines: Int = 1, maxLength: Int? = null,
     keyboardType: KeyboardType = KeyboardType.Text, password: Boolean = false, error: String? = null,
-    leading: Ico? = null,
+    leading: Ico? = null, filled: Boolean = false,
 ) {
     val c = Bakery.colors
     Column(modifier) {
@@ -434,17 +486,18 @@ fun BakeryTextField(
             value = value, onValueChange = { v -> onValueChange(if (maxLength != null) v.take(maxLength) else v) },
             modifier = Modifier.fillMaxWidth(), singleLine = singleLine, minLines = minLines,
             placeholder = { Text(placeholder, style = Bakery.type.body, color = c.muted) },
-            textStyle = Bakery.type.body.copy(color = c.text), shape = BakeryShapes.input, isError = error != null,
+            textStyle = Bakery.type.body.copy(color = c.text), shape = if (LocalPlain.current) RoundedCornerShape(8.dp) else BakeryShapes.input, isError = error != null,
             leadingIcon = leading?.let { { BIcon(it, size = 20.dp, tint = c.muted) } },
             visualTransformation = if (password) PasswordVisualTransformation() else VisualTransformation.None,
             keyboardOptions = KeyboardOptions(keyboardType = if (password) KeyboardType.Password else keyboardType),
             colors = OutlinedTextFieldDefaults.colors(
-                focusedBorderColor = c.primary, unfocusedBorderColor = c.border, focusedContainerColor = c.surface,
-                unfocusedContainerColor = c.surface, cursorColor = c.primary, errorBorderColor = c.bad,
+                focusedBorderColor = c.primary, unfocusedBorderColor = if (filled) Color.Transparent else c.border, focusedContainerColor = c.surface,
+                unfocusedContainerColor = if (filled) c.soft else c.surface, cursorColor = c.primary, errorBorderColor = c.bad,
             ),
             supportingText = when {
                 error != null -> { { Text(error, color = c.bad, style = Bakery.type.muted) } }
-                maxLength != null -> { { Text("${value.length}/$maxLength", style = Bakery.type.muted, color = c.muted, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.End) } }
+                // Số ký tự chỉ hiện khi sắp hết chỗ
+                maxLength != null && value.length * 10 >= maxLength * 8 && maxLength > 20 -> { { Text("${value.length}/$maxLength", style = Bakery.type.muted, color = c.muted, modifier = Modifier.fillMaxWidth(), textAlign = TextAlign.End) } }
                 else -> null
             },
         )
@@ -464,7 +517,8 @@ fun Thumb(imageKey: String, size: Dp, imageUrl: String = "") =
 
 @Composable
 fun ChipFlow(content: @Composable () -> Unit) =
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { content() }
+    // Mỗi nút đã có vùng chạm 48dp nên các hàng không cần cách thêm
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) { content() }
 
 /** Thanh tiêu đề màn hình con: nút quay lại + tiêu đề + phần bên phải (tùy chọn). */
 @Composable
@@ -489,10 +543,10 @@ fun SeasonFrame(modifier: Modifier = Modifier, background: Color = Bakery.colors
     Box(Modifier.fillMaxWidth().background(background).then(modifier)) {
         Column {
             content()
-            if (season.particle == ParticleKind.NONE) Divider()
+            if (LocalPlain.current || season.particle == ParticleKind.NONE) Divider()
             else SeasonEdge(season, Modifier.fillMaxWidth().height(12.dp))
         }
         val sprig = season.sprigRes()
-        if (sprig != null) Image(painterResource(sprig), null, Modifier.align(Alignment.BottomEnd).offset(x = (-14).dp, y = 14.dp).size(96.dp, 32.dp))
+        if (sprig != null && !LocalPlain.current) Image(painterResource(sprig), null, Modifier.align(Alignment.BottomEnd).offset(x = (-14).dp, y = 14.dp).size(96.dp, 32.dp))
     }
 }

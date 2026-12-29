@@ -4,53 +4,52 @@ import android.content.Context
 import android.content.Intent
 import androidx.core.content.FileProvider
 import java.io.File
-import java.time.LocalDate
+import vn.nguyenbao.bakery.domain.model.LedgerRow
+import vn.nguyenbao.bakery.domain.model.LogType
 import vn.nguyenbao.bakery.domain.model.Order
-import vn.nguyenbao.bakery.domain.model.OrderStatus
+import vn.nguyenbao.bakery.domain.model.Period
 import vn.nguyenbao.bakery.util.TimeUtil
 
-/** Thống kê trong một khoảng ngày: doanh thu (đơn hoàn thành), số đơn, tỉ lệ hủy, món bán chạy. */
-data class RangeStats(
-    val label: String, val from: LocalDate, val to: LocalDate,
-    val revenue: Long, val done: Int, val cancelled: Int, val total: Int, val top: List<TopItem>,
-) {
-    val avg get() = if (done == 0) 0 else revenue / done
-    val cancelRate get() = if (total == 0) 0 else cancelled * 100 / total
+/** Bọc ô và chặn công thức: ô bắt đầu bằng = + - @ do khách nhập có thể chạy lệnh khi mở bằng Excel. */
+private fun cell(v: Any): String {
+    val s = v.toString()
+    val safe = if (v is String && s.firstOrNull() in setOf('=', '+', '-', '@')) "'$s" else s
+    return "\"" + safe.replace("\"", "\"\"") + "\""
 }
 
-val RangeLabels = listOf("7 ngày", "30 ngày", "Tháng này")
-
-fun rangeStats(orders: List<Order>, range: Int, today: LocalDate = TimeUtil.today()): RangeStats {
-    val from = when (range) { 0 -> today.minusDays(6); 1 -> today.minusDays(29); else -> today.withDayOfMonth(1) }
-    fun inRange(t: Long) = t > 0 && TimeUtil.dateOf(t).let { !it.isBefore(from) && !it.isAfter(today) }
-    val created = orders.filter { inRange(it.createdAt) }
-    val done = orders.filter { it.status == OrderStatus.DONE && inRange(it.completedAt) }
-    val top = done.flatMap { it.lines }.groupBy { it.name }
-        .map { (n, ls) -> TopItem(n, ls.sumOf { it.quantity }, ls.sumOf { it.unitPrice * it.quantity }) }
-        .sortedByDescending { it.quantity }.take(5)
-    return RangeStats(RangeLabels[range], from, today, done.sumOf { it.total }, done.size,
-        created.count { it.status == OrderStatus.CANCELLED }, created.size, top)
-}
-
-/** Xuất các đơn trong khoảng ngày ra file CSV (mở bằng Excel/Google Sheets) rồi mở bảng chia sẻ của máy. */
-fun shareCsv(ctx: Context, orders: List<Order>, s: RangeStats) {
-    fun esc(v: Any) = "\"" + v.toString().replace("\"", "\"\"") + "\""
-    val rows = orders.filter { it.createdAt > 0 && TimeUtil.dateOf(it.createdAt).let { d -> !d.isBefore(s.from) && !d.isAfter(s.to) } }
-        .sortedBy { it.createdAt }
+private fun share(ctx: Context, name: String, title: String, header: List<String>, rows: List<List<Any>>) {
     val csv = buildString {
         append('\uFEFF') // BOM để Excel đọc đúng tiếng Việt
-        appendLine(listOf("Mã đơn", "Ngày đặt", "Khách", "Số điện thoại", "Món", "Trạng thái", "Tiền bánh", "Phí giao", "Giảm", "Tổng", "Thanh toán", "Đã cọc", "Đã thu đủ", "Lý do hủy").joinToString(",") { esc(it) })
-        rows.forEach { o ->
-            appendLine(listOf(o.id, TimeUtil.receiveLabel(o.createdAt), o.customerName, o.customerPhone, o.summary, o.status.label,
-                o.subtotal, o.shippingFee, o.discount, o.total, o.payment.label, if (o.depositPaid) "Có" else "", if (o.paid) "Có" else "", o.cancelReason)
-                .joinToString(",") { esc(it) })
-        }
+        appendLine(header.joinToString(",") { cell(it) })
+        rows.forEach { r -> appendLine(r.joinToString(",") { cell(it) }) }
     }
+    shareText(ctx, name, title, csv, "text/csv")
+}
+
+/** Ghi chuỗi ra file tạm rồi mở bảng chia sẻ của máy. */
+fun shareText(ctx: Context, name: String, title: String, text: String, type: String) {
     val dir = File(ctx.cacheDir, "reports").apply { mkdirs() }
-    val file = File(dir, "don-hang-${s.from}-${s.to}.csv").apply { writeText(csv, Charsets.UTF_8) }
+    val file = File(dir, name).apply { writeText(text, Charsets.UTF_8) }
     val uri = FileProvider.getUriForFile(ctx, ctx.packageName + ".files", file)
     ctx.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).apply {
-        type = "text/csv"; putExtra(Intent.EXTRA_STREAM, uri); putExtra(Intent.EXTRA_SUBJECT, "Đơn hàng ${s.label}")
+        this.type = type; putExtra(Intent.EXTRA_STREAM, uri); putExtra(Intent.EXTRA_SUBJECT, title)
         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-    }, "Gửi file đơn hàng"))
+    }, title))
 }
+
+/** Xuất các đơn đặt trong khoảng ngày (mở bằng Excel/Google Sheets). */
+fun shareOrdersCsv(ctx: Context, orders: List<Order>, p: Period) = share(ctx, "don-hang-${p.from}-${p.to}.csv", "Đơn hàng ${p.text}",
+    listOf("Mã đơn", "Ngày đặt", "Giờ nhận", "Khách", "Số điện thoại", "Món", "Trạng thái", "Tiền bánh", "Phí giao", "Giảm", "Tổng", "Thanh toán", "Đã nhận", "Còn thu", "Phải hoàn", "Đã hoàn", "Lý do hủy"),
+    orders.filter { it.createdAt in p }.sortedBy { it.createdAt }.map { o ->
+        listOf(o.id, TimeUtil.receiveLabel(o.createdAt), TimeUtil.receiveLabel(o.receiveAt), o.customerName, o.customerPhone, o.summary, o.status.label,
+            o.subtotal, o.shippingFee, o.discount, o.total, o.payment.label, o.received, o.due, o.refundDue, o.refunded, o.cancelReason)
+    })
+
+/** Xuất sổ thu chi trong khoảng ngày. */
+fun shareLedgerCsv(ctx: Context, rows: List<LedgerRow>, p: Period) = share(ctx, "so-thu-chi-${p.from}-${p.to}.csv", "Sổ thu chi ${p.text}",
+    listOf("Thời gian", "Mã đơn", "Khách", "Loại", "Số tiền", "Hình thức", "Mã giao dịch", "Người ghi", "Ghi chú"),
+    rows.sortedBy { it.at }.map { r ->
+        listOf(TimeUtil.receiveLabel(r.at), r.order.id, r.order.customerName, ledgerKind(r.type), r.amount, r.method?.label.orEmpty(), r.ref, r.by, r.note)
+    })
+
+fun ledgerKind(t: LogType) = when (t) { LogType.REFUND_OUT -> "Hoàn tiền"; LogType.MONEY_FIX -> "Sửa ghi nhầm"; else -> "Thu tiền" }

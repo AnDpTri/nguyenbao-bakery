@@ -1,5 +1,7 @@
 package vn.nguyenbao.bakery.data.seed
 
+import vn.nguyenbao.bakery.domain.model.ProductStatus
+
 import java.time.LocalDate
 import java.time.LocalTime
 import kotlin.random.Random
@@ -120,8 +122,11 @@ object TestData {
 
     val categories: List<Category> = groups.map { it.category }
 
-    val products: List<Product> by lazy {
-        val rnd = Random(20261225)
+    /** Thực đơn khách thấy: bánh kem không có giá */
+    val products: List<Product> by lazy { menu.map { it.withoutAskPrice() } }
+
+    /** Có giá mẫu, chỉ để dựng phiếu chốt của đơn thử */
+    private val menu: List<Product> by lazy {
         val start = LocalDate.of(2026, 11, 1)
         var n = 0
         groups.flatMap { g -> g.themes.flatMap { t -> g.flavors.map { f ->
@@ -131,8 +136,8 @@ object TestData {
             Product(
                 id = PREFIX + t.slug + if (f === g.flavors[0]) "-1" else "-2",
                 name = "${t.name} ${f.name}", categoryId = g.category.id, price = t.price + f.extra, sized = g.sized, unit = g.unit,
-                description = "${t.desc} ${f.desc}", rating = 4.0 + rnd.nextInt(0, 10) / 10.0, sold = rnd.nextInt(0, 130),
-                imageKey = t.image, available = n % 17 != 0, ingredients = ingredients,
+                description = "${t.desc} ${f.desc}",
+                imageKey = t.image, status = if (n % 17 != 0) ProductStatus.SELLING else ProductStatus.STOPPED, ingredients = ingredients, sku = "TN-%03d".format(n),
                 createdAt = TimeUtil.toMillis(start.plusDays((n / 2).toLong()), LocalTime.of(8, 0)),
             )
         } } }
@@ -168,7 +173,7 @@ object TestData {
     fun orders(today: LocalDate = TimeUtil.today()): List<Order> {
         val rnd = Random(4242)
         fun at(day: Int, hour: Int) = TimeUtil.toMillis(today.plusDays(day.toLong()), LocalTime.of(hour, 0))
-        val sellable = products.filter { it.available }
+        val sellable = menu.filter { it.available }
         return (1..50).map { n ->
             val id = ORDER_PREFIX + "%03d".format(n)
             val who = customers[(n * 7) % customers.size]
@@ -180,6 +185,8 @@ object TestData {
             val status = when {
                 !active -> if (n % 9 == 0) OrderStatus.CANCELLED else OrderStatus.DONE
                 custom -> if (n % 4 == 0) OrderStatus.QUOTED else OrderStatus.WAITING
+                n == 44 -> OrderStatus.CONFIRMED
+                n == 49 -> OrderStatus.AWAITING_DEPOSIT
                 n % 4 == 0 -> OrderStatus.WAITING
                 n % 4 == 1 -> OrderStatus.IN_PROGRESS
                 n % 4 == 2 -> OrderStatus.READY
@@ -192,8 +199,8 @@ object TestData {
             val done = status == OrderStatus.DONE
             val cancelled = status == OrderStatus.CANCELLED
             val base = Order(id, who.uid, who.name, who.phone, isCustom = custom, status = status, delivery = delivery,
-                address = if (shipping) who.address else "", payment = if (custom) PaymentMethod.DEPOSIT else PaymentMethod.COD,
-                receiveAt = receive, createdAt = created, completedAt = if (done) receive else 0, paid = done, depositPaid = done && custom,
+                address = if (shipping) who.address else "", payment = if (custom || n == 49) PaymentMethod.DEPOSIT else PaymentMethod.COD,
+                receiveAt = receive, createdAt = created, completedAt = if (done) receive else 0,
                 cancelReason = if (cancelled) "Khách đổi ngày tổ chức" else "", cancelledBy = if (cancelled) "customer" else "")
             if (custom) {
                 val size = rnd.nextInt(ShopConfig.customSizes.size)
@@ -209,13 +216,13 @@ object TestData {
                 val lines = sellable.shuffled(rnd).take(1 + rnd.nextInt(3)).map { p ->
                     val size = if (p.sized) rnd.nextInt(3) else 0
                     OrderLine(p.id, p.name, if (p.sized) "${ShopConfig.sizes[size].label} · ${ShopConfig.flavors[rnd.nextInt(3)]}" else p.unit,
-                        if (p.sized) 1 else 1 + rnd.nextInt(4), Pricing.unitPrice(p, size, emptyList()), sizeIndex = size)
+                        if (p.sized) 1 else 1 + rnd.nextInt(4), Pricing.quoted(p, size, emptyList()), sizeIndex = size)
                 }
                 val subtotal = lines.sumOf { it.unitPrice * it.quantity }
                 val fee = if (shipping && subtotal < ShopConfig.FREE_SHIP_FROM) ShopConfig.SHIPPING_FEE else 0
                 base.copy(lines = lines, imageKey = products.first { it.id == lines[0].productId }.imageKey,
                     subtotal = subtotal, shippingFee = fee, total = subtotal + fee)
             }
-        }
+        }.map { it.asTalk(products).withSampleLog().withoutAskPrice(products) }
     }
 }

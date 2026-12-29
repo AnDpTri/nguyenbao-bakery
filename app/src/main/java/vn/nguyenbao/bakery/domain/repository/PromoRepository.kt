@@ -28,7 +28,7 @@ interface PromoRepository {
     /** Đánh dấu voucher đã dùng sau khi đặt đơn thành công */
     suspend fun markUsed(v: Voucher, year: Int): Result<Unit>
     /** Gọi sau đơn đầu tiên: ghi nhận cho người đã giới thiệu */
-    suspend fun recordFirstOrder(user: UserProfile): Result<Unit>
+    suspend fun recordFirstOrder(user: UserProfile, orderId: String): Result<Unit>
 }
 
 internal fun referralWelcome(code: String) = Voucher("WELCOME", "Quà chào bạn mới", "Từ mã giới thiệu $code · giảm 20.000đ",

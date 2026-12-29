@@ -51,4 +51,10 @@ class AdvisorGuardsTest {
 
     @Test fun fallbackNeverSuggestsForAllergy() =
         assertTrue(MenuAdvisor().answer("dị ứng hạnh nhân ăn bánh nào", SeedData.products).suggestions.isEmpty())
+
+    /** Chủ tiệm chỉ bị báo khi khách thật sự gọi; hỏi thường thì trợ lý đỡ */
+    @Test fun onlyRealCallsReachTheShop() {
+        listOf("Cho mình gặp chủ tiệm", "mình muốn nhắn với tiệm", "có người thật không", "gặp nhân viên được không", "Liên hệ trực tiếp với tiệm", "cho gap chu tiem").forEach { assertTrue(it, AdvisorGuards.asksForShop(it)) }
+        listOf("Tiệm mở cửa mấy giờ?", "Giao xong gọi cho người nhận giúp mình", "Bánh cho 10 người", "Chuyển khoản cho tiệm được không", "Chủ tiệm có làm bánh trà xanh không").forEach { assertFalse(it, AdvisorGuards.asksForShop(it)) }
+    }
 }

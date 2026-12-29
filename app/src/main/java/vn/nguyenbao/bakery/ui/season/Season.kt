@@ -53,27 +53,27 @@ enum class Season(
         listOf(Color.White, Color(0xFFDCE6F0), Color(0xFFEFF4F8)), "bow",
     ),
     NEW_YEAR(
-        "TIỆC CUỐI NĂM", "Bánh cho tiệc tất niên công ty", "Set 12 bánh nhỏ đủ vị cho phòng 10–15 người, giao tận công ty.", "Đặt bánh tiệc",
+        "TIỆC CUỐI NĂM", "Tiệc cuối năm\ncó bánh nhà làm", "Nhắn tiệm số người và ngày cần, tiệm tư vấn cỡ bánh.", "Hỏi bánh tiệc",
         listOf(Color(0xFF2B2019), Color(0xFF4A3426)), Color(0xFFE6C998), ParticleKind.SNOW,
         listOf(Color(0xFFE6C998), Color(0xFFF3E6CF), Color.White), "bento",
     ),
     TET(
-        "TẾT ĐINH MÙI", "Hộp bánh biếu Tết", "Hộp thiếc 9 bánh, in tên người nhận lên nắp. Nhận đặt đến 27 Tết.", "Đặt hộp Tết",
+        "TẾT ĐINH MÙI", "Tết này thêm\nmột chiếc bánh", "Nhắn sớm để tiệm giữ lịch trước ngày nghỉ.", "Hỏi bánh Tết",
         listOf(Color(0xFF8A1C1C), Color(0xFFA8322A)), Color(0xFFF3D98B), ParticleKind.PETAL,
         listOf(Color(0xFFF3C845), Color(0xFFF7D96B), Color(0xFFEDB82E)), "mango",
     ),
     VALENTINE(
-        "VALENTINE 14/2", "Bánh trái tim cho hai người", "Bánh kem vẽ theo ý bạn, kèm thiệp viết tay của tiệm.", "Đặt bánh Valentine",
+        "VALENTINE 14/2", "Một chiếc bánh\ncho hai người", "Bánh kem vẽ theo ý bạn.", "Hỏi bánh Valentine",
         listOf(Color(0xFF8C2443), Color(0xFFB33A5A)), Color(0xFFF6C8CF), ParticleKind.HEART,
         listOf(Color(0xFFF6C8CF), Color(0xFFFFE3E8), Color(0xFFE891A6)), "couple",
     ),
     MID_AUTUMN(
-        "TRUNG THU", "Cỗ Trung thu cho bé", "Bánh hình thỏ, cupcake đèn lồng, giao trước 17:00 ngày rằm.", "Đặt bánh Trung thu",
+        "TRUNG THU", "Trung thu\ncùng cả nhà", "Kể ý tưởng cho bé, tiệm vẽ lên bánh.", "Hỏi bánh Trung thu",
         listOf(Color(0xFF3B2A20), Color(0xFF5C3B22)), Color(0xFFF3D98B), ParticleKind.LEAF,
         listOf(Color(0xFFE0A84B), Color(0xFFC9772F), Color(0xFFF3D98B)), "mango",
     ),
     REGULAR(
-        "ĐẶT RIÊNG", "Nhắn kiểu bánh bạn cần", "Thợ bánh xem yêu cầu và báo giá trong 30 phút. Vui lòng đặt trước 2 ngày.", "Bắt đầu đặt",
+        "ĐẶT RIÊNG", "Nhắn kiểu bánh bạn cần", "Tiệm xem yêu cầu và báo giá trong giờ mở cửa.", "Bắt đầu đặt",
         listOf(Color(0xFF2B2019), Color(0xFF3B2A20)), Color(0xFFE6C998), ParticleKind.NONE, emptyList(), "twenty",
     );
 
@@ -86,6 +86,11 @@ enum class Season(
         val FIXED: Season? = CHRISTMAS
 
         fun of(date: LocalDate = TimeUtil.today()): Season = FIXED ?: byDate(date)
+
+        /**
+         * Mùa để tính ưu đãi: luôn theo ngày thật, dù giao diện đang giữ cố định. Hết 23/12 thì thôi giảm giá Noel.
+         */
+        fun offer(date: LocalDate = TimeUtil.today()): Season = byDate(date).let { if (it == CHRISTMAS && date.dayOfMonth > 23) NEW_YEAR else it }
 
         /** Mùa theo ngày (dùng khi FIXED = null). */
         fun byDate(date: LocalDate = TimeUtil.today()): Season {

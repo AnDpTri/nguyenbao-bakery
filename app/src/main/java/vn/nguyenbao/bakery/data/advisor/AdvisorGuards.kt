@@ -24,6 +24,20 @@ object AdvisorGuards {
     )
     private val anyNut = listOf("đậu phộng", "dau phong", "lạc")
 
+    private val humanWords = listOf("dị ứng", "di ung", "khiếu nại", "khieu nai", "hoàn tiền", "hoan tien", "hỏng", "sai chữ", "giao trễ", "giao muộn", "chuyển khoản", "chuyen khoan",
+        "đặt cọc", "dat coc", "chốt đơn", "chot don", "gặp người", "gap nguoi", "người thật", "nguoi that", "nhân viên", "nhan vien", "chủ tiệm", "gọi cho tôi")
+    /** Việc liên quan sức khoẻ, tiền, khiếu nại hay chốt đơn: máy mời khách gặp người của tiệm */
+    fun needsHuman(text: String) = text.lowercase().let { t -> humanWords.any { it in t } }
+
+    private val callShop = Regex("(gặp|nhắn|nói chuyện|trao đổi|liên hệ|kết nối|gọi)( (với|cho|được|trực tiếp|thẳng|tới|đến|anh|chị|bạn))* (người thật|người của tiệm|người tiệm|người bán|nhân viên|chủ tiệm|chủ quán|chủ shop|tiệm|shop)(?![\\p{L}])" +
+        "|gặp người(?! nhận)|người thật|(gap|nhan|lien he|noi chuyen|goi)( (voi|cho|duoc|truc tiep))* (nguoi that|nguoi cua tiem|nhan vien|chu tiem|tiem|shop)\\b")
+    /** Khách nói thẳng là muốn gặp người của tiệm: chuyển luôn, máy không trả lời nữa */
+    fun asksForShop(text: String) = callShop.containsMatchIn(text.lowercase())
+
+    private val money = Regex("\\d[\\d.,]*\\s*(đ|đồng|k|nghìn|ngàn|triệu|tr)(?![\\p{L}])", RegexOption.IGNORE_CASE)
+    /** Nháp cho tiệm không được nói giá: giá do người của tiệm quyết */
+    fun mentionsMoney(text: String) = money.containsMatchIn(text)
+
     fun mentionsAllergy(text: String) = text.lowercase().let { t -> allergyWords.any { it in t } }
 
     /** Món an toàn để hiện thẻ. Món chưa khai thành phần thì coi là chưa rõ, không hiện. */
