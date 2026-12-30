@@ -1,6 +1,9 @@
 package vn.nguyenbao.bakery.ui.admin
 
-import vn.nguyenbao.bakery.ui.orders.QuoteDialog
+import vn.nguyenbao.bakery.domain.model.SlipReady
+import vn.nguyenbao.bakery.domain.model.SlipReader
+import vn.nguyenbao.bakery.domain.model.Order
+import vn.nguyenbao.bakery.ui.orders.QuoteFromTalk
 import vn.nguyenbao.bakery.domain.model.orderFromContact
 import vn.nguyenbao.bakery.domain.model.askedCake
 import vn.nguyenbao.bakery.domain.model.Actor
@@ -135,6 +138,7 @@ class ContactViewModel(private val uid: String, private val contacts: ContactRep
             busy = false
         }
     }
+    suspend fun readSlip(o: Order, k: Contact): SlipReady { val talk = SlipReader.talkOf(k); return SlipReader.fill(o, advisor.readTalk(talk, k.askedCake(menu.value)?.name.orEmpty()), talk, TimeUtil.now()) }
     /** Lập phiếu chốt ngay từ cuộc nhắn: khách nhận phiếu trong cuộc nhắn này và chỉ việc đồng ý */
     fun quote(k: Contact, how: DeliveryMethod, q: OrderAction.SendQuote, onMessage: (String) -> Unit) {
         val u = me ?: return
@@ -171,7 +175,9 @@ fun ContactScreen(uid: String, onBack: () -> Unit, onMessage: (String) -> Unit, 
         val me = vm.me
         quoting?.let { how -> if (k != null && me != null) {
             val start = remember(k.messages.size) { TimeUtil.now() }
-            orderFromContact("mới", k, k.askedCake(menu), how, Actor.of(me), start).getOrNull()?.let { o -> QuoteDialog(o, null, { quoting = null }, { quoting = it }) { q -> quoting = null; vm.quote(k, how, q, onMessage) } }
+            orderFromContact("mới", k, k.askedCake(menu), how, Actor.of(me), start).getOrNull()?.let { o ->
+                QuoteFromTalk(o, { quoting = null }, { vm.readSlip(o, k).also { r -> if (quoting != null) quoting = r.order.delivery } }, { quoting = it }) { q -> val by = quoting ?: how; quoting = null; vm.quote(k, by, q, onMessage) }
+            }
         } }
         if (k == null) { EmptyState(Ico.Chat, "Đang tải tin nhắn…"); return@Column }
         LazyColumn(Modifier.weight(1f), state = list, contentPadding = PaddingValues(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {

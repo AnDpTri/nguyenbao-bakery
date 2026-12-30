@@ -104,7 +104,7 @@ fun ChatScreen(cakeId: String = "", order: Boolean = false, onBack: () -> Unit, 
     LaunchedEffect(cakeId) { if (cakeId.isNotBlank()) vm.askAbout(cakeId) }
     var begun by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(order) { if (order && !begun) { begun = true; vm.startOrder(withPhoto = slip.referenceImage != null || slip.aiImage != null) } }
-    val onCustomOrder = { vm.startOrder() }
+    val onCustomOrder = { vm.startOrderFrom(slip) }
     val ctx = LocalContext.current
     val photo = rememberPhotoSource({ slip.pickPhoto(it, ctx.contentResolver); vm.startOrder(withPhoto = true) },
         { slip.pastePhoto(it, ctx.contentResolver, ctx.cacheDir) { ok -> vm.startOrder(withPhoto = ok) } })

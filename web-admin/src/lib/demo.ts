@@ -43,6 +43,7 @@ export async function demoBackend(desk: Desk | null = null): Promise<Backend> {
       const now = Date.now(), id = 'DH' + (Math.max(...orders.map((o: any) => o.id.startsWith('DH') ? Number(o.id.slice(2)) || 0 : 0)) + 1)
       orders = [F.apply(F.orderFromContact(id, c, cake, delivery, by, now), quote, by, now), ...orders]; tell?.(withReal()); return id
     },
+    readTalk: async (talk, cake) => desk ? desk.real.readTalk(talk, cake) : null,
     say: async (uid, text, by, order) => {
       if (desk && realContacts.some(k => k.uid === uid)) return desk.real.say(uid, text, by, order)
       contacts = contacts.map((c: any) => c.uid === uid ? F.sendContact(c, by, text, Date.now(), order) : c); tell?.(withReal())

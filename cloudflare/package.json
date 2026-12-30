@@ -3,7 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test test/worker.test.mjs test/bank.test.mjs test/notify.test.mjs",
+    "test": "node --test --test-force-exit test/worker.test.mjs test/bank.test.mjs test/notify.test.mjs test/slip.test.mjs",
     "dev": "wrangler dev",
     "deploy": "wrangler deploy"
   },

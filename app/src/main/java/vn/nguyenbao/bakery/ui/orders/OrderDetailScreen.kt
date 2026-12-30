@@ -472,7 +472,9 @@ private fun Dialogs(o: Order, isAdmin: Boolean, ask: Ask?, vm: OrderDetailViewMo
     val c = Bakery.colors
     when (ask) {
         null -> Unit
-        Ask.QUOTE -> QuoteDialog(o, vm.assist?.deal, close) { go(it, if (o.status.isAgreed) "Đã gửi đề nghị đổi, chờ khách đồng ý" else "Đã gửi phiếu chốt cho khách") }
+        // Phiếu đang có hiệu lực thì chỉ đề nghị đổi, giữ nguyên nội dung cũ để tiệm tự sửa
+        Ask.QUOTE -> if (o.status.isAgreed) QuoteDialog(o, vm.assist?.deal, close) { go(it, "Đã gửi đề nghị đổi, chờ khách đồng ý") }
+            else QuoteFromTalk(o, close, { vm.readSlip(o) }) { go(it, "Đã gửi phiếu chốt cho khách") }
         Ask.CONFIRM -> FormDialog("Nhận đơn #${o.id}?", "Nhận đơn là cam kết làm đúng món, đúng giờ, đúng giá này.", "Nhận đơn", true, close, { go(OrderAction.Confirm(), "Đã nhận đơn, khách thấy trong đơn của mình") }) {
             o.lines.forEach { KeyValue("${it.name}, ${it.option}", "×${it.quantity}") }
             KeyValue("Giờ nhận", TimeUtil.receiveLabel(o.receiveAt))

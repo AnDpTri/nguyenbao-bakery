@@ -1,5 +1,7 @@
 package vn.nguyenbao.bakery.ui.orders
 
+import vn.nguyenbao.bakery.domain.model.SlipReady
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.LaunchedEffect
 import vn.nguyenbao.bakery.ui.components.ChipFlow
@@ -103,7 +105,7 @@ private class QuoteRow(label: String, amount: String) {
 
 /** Phiếu chốt: bánh, giờ, chỗ và từng khoản tiền. Đơn đã chốt rồi thì đây là đề nghị đổi. */
 @Composable
-fun QuoteDialog(o: Order, draft: CakeDeal?, onDismiss: () -> Unit, onDelivery: ((DeliveryMethod) -> Unit)? = null, onSend: (OrderAction.SendQuote) -> Unit) {
+fun QuoteDialog(o: Order, draft: CakeDeal?, onDismiss: () -> Unit, onDelivery: ((DeliveryMethod) -> Unit)? = null, help: SlipReady? = null, onSend: (OrderAction.SendQuote) -> Unit) {
     val c = Bakery.colors
     val change = o.status.isAgreed
     val start = remember { o.deal ?: draft ?: dealOf(o) }
@@ -123,7 +125,7 @@ fun QuoteDialog(o: Order, draft: CakeDeal?, onDismiss: () -> Unit, onDelivery: (
             }
         }
     }
-    var fee by remember { mutableStateOf(if (!ship) "" else (if (o.quoteNo > 0) o.shippingFee else Shop.settings.shippingFee).toString()) }
+    var fee by remember(ship) { mutableStateOf(if (!ship) "" else (if (o.quoteNo > 0 || o.shippingFee > 0) o.shippingFee else Shop.settings.shippingFee).toString()) }
     var note by remember { mutableStateOf(if (change) "" else o.quoteNote) }
     var valid by remember { mutableIntStateOf(1) }
     val hours = listOf(6, 24, 48)
@@ -143,6 +145,10 @@ fun QuoteDialog(o: Order, draft: CakeDeal?, onDismiss: () -> Unit, onDelivery: (
         if (change) "Gửi đề nghị" else "Gửi phiếu", wrong == null, onDismiss, {
             onSend(OrderAction.SendQuote(items, fee.toLongOrNull() ?: 0, note, TimeUtil.now() + hours[valid] * 3_600_000L, CakeDeal(cake, words, avoid), at, address))
         }) {
+        if (help != null) Column(Modifier.fillMaxWidth().padding(bottom = 12.dp).clip(RoundedCornerShape(10.dp)).background(if (help.read && help.missing.isEmpty()) c.okSoft else c.warnSoft).padding(12.dp)) {
+            Text(if (help.read) "Trợ lý đã điền từ cuộc trao đổi, bạn đọc lại từng dòng rồi sửa." else "Trợ lý chưa đọc được cuộc trao đổi, bạn điền tay giúp.", style = Bakery.type.body)
+            if (help.missing.isNotEmpty()) Text("Chưa thấy nói tới: " + help.missing.joinToString(", ") { it.replaceFirstChar(Char::lowercase) } + ".", style = Bakery.type.title, color = c.warn, modifier = Modifier.padding(top = 4.dp))
+        }
         BakeryTextField(cake, { cake = it }, label = "Bánh gồm mẫu, cỡ, vị, trang trí", maxLength = 400, singleLine = false, minLines = 2)
         BakeryTextField(words, { words = it }, label = "Chữ trên bánh", placeholder = "Để trống nếu không viết", maxLength = 60)
         BakeryTextField(avoid, { avoid = it }, label = "Dị ứng, kiêng", placeholder = "Chưa hỏi thì hỏi khách trước", maxLength = 200)
@@ -169,6 +175,21 @@ fun QuoteDialog(o: Order, draft: CakeDeal?, onDismiss: () -> Unit, onDelivery: (
         KeyValue("Tổng khách trả", total.vnd(), emphasize = true)
         if (change) KeyValue("Phiếu cũ", o.total.vnd()) else KeyValue("Cọc trước khi làm", Pricing.deposit(total).vnd())
         if (wrong != null) Text(wrong, style = Bakery.type.muted, color = c.warn, modifier = Modifier.padding(top = 6.dp))
+    }
+}
+
+/** Mở phiếu chốt sau khi trợ lý đọc xong cuộc trao đổi. Chờ lâu thì bỏ qua để tự điền. */
+@Composable
+fun QuoteFromTalk(o: Order, onDismiss: () -> Unit, read: suspend () -> SlipReady, onDelivery: ((DeliveryMethod) -> Unit)? = null, onSend: (OrderAction.SendQuote) -> Unit) {
+    var ready by remember { mutableStateOf<SlipReady?>(null) }
+    var skip by remember { mutableStateOf(false) }
+    var how by remember { mutableStateOf<DeliveryMethod?>(null) }
+    LaunchedEffect(Unit) { val r = read(); if (!skip) ready = r }
+    val r = ready
+    if (r == null && !skip) FormDialog("Phiếu chốt", "Trợ lý đang đọc cuộc trao đổi để điền sẵn phiếu.", "Tự điền luôn", true, onDismiss, { skip = true }) { LinearProgressIndicator(Modifier.fillMaxWidth().padding(vertical = 14.dp), color = Bakery.colors.accent) }
+    else {
+        val filled = r?.order ?: o
+        QuoteDialog(filled.copy(delivery = how ?: filled.delivery), null, onDismiss, if (onDelivery == null) null else { d -> how = d; onDelivery(d) }, r, onSend)
     }
 }
 

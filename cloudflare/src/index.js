@@ -9,6 +9,7 @@
  * GET  /check            → { ok } : thử khoá và đường gọi tới Tripo, không dựng gì, không tốn tiền
  *
  * /notify                : báo tức thì cho máy của bên kia, xem notify.js
+ * /slip                  : đọc cuộc trao đổi để điền sẵn phiếu chốt, xem slip.js
  * /bank/*                : nhận tin tiền về từ ngân hàng, xem bank.js
  *
  * Khoá Tripo chỉ nằm trong secret TRIPO_API_KEY. Mỗi lần dựng tốn tiền nên có hạn mức theo khách và theo ngày.
@@ -16,6 +17,7 @@
 import { DurableObject } from 'cloudflare:workers';
 import { bank } from './bank.js';
 import { notify } from './notify.js';
+import { slip } from './slip.js';
 import { verifyFirebaseToken, signJob, openJob } from './auth.js';
 
 const MAX_IMAGE = 4 * 1024 * 1024;
@@ -135,6 +137,7 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url), route = `${request.method} ${url.pathname}`;
     if (url.pathname === '/notify') return notify(request, env);
+    if (url.pathname === '/slip') return slip(request, env);
     if (url.pathname.startsWith('/bank/')) return bank(request, env, url);
     try {
       if (!['POST /start', 'GET /status', 'GET /model', 'GET /check'].includes(route)) throw new Fail(404, 'Không có đường dẫn này.');

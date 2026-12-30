@@ -3,6 +3,8 @@ package vn.nguyenbao.bakery.domain.repository
 import vn.nguyenbao.bakery.domain.model.BankLink
 import vn.nguyenbao.bakery.domain.model.BankTx
 import vn.nguyenbao.bakery.domain.model.ShopDraft
+import vn.nguyenbao.bakery.domain.model.SlipFacts
+import vn.nguyenbao.bakery.domain.model.TalkLine
 import vn.nguyenbao.bakery.domain.model.Contact
 import vn.nguyenbao.bakery.domain.model.placedEntry
 import vn.nguyenbao.bakery.domain.model.Brief
@@ -164,6 +166,8 @@ interface AdvisorRepository {
     suspend fun customOrderAgent(history: List<ChatMessage>, userText: String, form: CustomForm, lastAsked: String?): CustomAgentReply
     /** Soạn nháp cho người của tiệm từ đơn đang trao đổi. Chỉ gọi khi bấm nút. */
     suspend fun draftForShop(o: Order): ShopDraft
+    /** Đọc cuộc trao đổi, chép lại thành các mục của phiếu chốt. null: chưa đọc được. SlipReader kiểm lại trước khi vào phiếu. */
+    suspend fun readTalk(talk: List<TalkLine>, cake: String): SlipFacts?
     /** Soạn nháp câu trả lời trong mục Khách liên hệ. */
     suspend fun draftContactReply(c: Contact): String
     /** Sinh ảnh bánh như thật từ phiếu đặt riêng (bước 2 của quy trình hỏi ý → sinh ảnh → dựng 3D). */

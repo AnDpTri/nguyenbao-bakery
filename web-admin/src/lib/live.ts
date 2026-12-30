@@ -4,6 +4,7 @@ import { arrayUnion, collection, connectFirestoreEmulator, deleteDoc, doc, getDo
 import * as F from '../../../web-shared/flow.ts'
 import * as P from '../../../web-shared/products.ts'
 import * as Shop from '../../../web-shared/shop.ts'
+import { toFacts } from '../../../web-shared/slip.ts'
 import type { Backend } from './store.tsx'
 
 /** Bản thật: cùng Firestore và cùng luật bảo vệ với app. Trang web không có quyền gì hơn tài khoản đang đăng nhập. */
@@ -95,6 +96,12 @@ export function liveBackend(config: FirebaseOptions, emulator = false, name?: st
     hideReview: (id, hidden) => updateDoc(doc(db, 'reviews', id), { hidden }),
     setBlocked: (uid, blocked) => updateDoc(doc(db, 'users', uid), { blocked }),
     setRole: (uid, role) => updateDoc(doc(db, 'users', uid), { role }),
+    readTalk: async (talk, cake) => {
+      if (emulator || !talk.length) return null
+      const token = await auth.currentUser?.getIdToken(), stop = AbortSignal.timeout(25_000)
+      const r = await fetch('https://nguyenbao-model3d.nguyenbao-model3d.workers.dev/slip', { method: 'POST', signal: stop, headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' }, body: JSON.stringify({ talk, cake, now: Date.now() }) })
+      return r.ok ? toFacts((await r.json()).facts) : null
+    },
     closeContact: uid => updateDoc(contactRef(uid), { open: false }),
   }
 }

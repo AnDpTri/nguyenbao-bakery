@@ -1,10 +1,11 @@
 import { Plus, Trash2 } from 'lucide-react'
-import { useId, useState, type ComponentProps, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useId, useState, type ComponentProps, type FormEvent, type ReactNode } from 'react'
 import { Pair, Tabs } from '@/components/parts'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
 import { Textarea } from '@/components/ui/textarea'
+import { fillSlip, talkOfOrder, type SlipReady, type TalkLine } from '@shared/slip.ts'
 import * as F from '@shared/flow.ts'
 import { useStore } from '@/lib/store'
 import type { Action, Ask, Method, Order } from '@shared/types.ts'
@@ -57,7 +58,8 @@ export function StepDialog({ o, ask, close, over }: { o: Order; ask: Ask; close:
   const { act, me } = useStore()
   const go: P['go'] = (a, done) => act(o.id, a, done), p = { o, close, go }
   switch (ask) {
-    case 'QUOTE': return <Quote {...p} />
+    // Phiếu đang có hiệu lực thì chỉ đề nghị đổi, giữ nguyên nội dung cũ để tiệm tự sửa
+    case 'QUOTE': return F.isAgreed(o) ? <Quote {...p} /> : <QuoteFromTalk {...p} talk={talkOfOrder(o)} cake={F.summary(o)} />
     case 'MONEY': return <MoneyIn {...p} />
     case 'REFUND': return <Refund {...p} />
     case 'FIX': return <Fix {...p} />
@@ -172,20 +174,33 @@ function Help({ o, close, go }: P) {
 
 const toLocal = (ms: number) => ms ? new Date(ms + 7 * 3_600_000).toISOString().slice(0, 16) : ''
 /** Phiếu chốt: bánh, giờ, chỗ và từng khoản tiền. Đơn đã chốt rồi thì đây là đề nghị đổi. */
-export function Quote({ o, close, go, onDelivery }: P & { onDelivery?: (d: Order['delivery']) => void }) {
+/** Mở phiếu chốt sau khi trợ lý đọc xong cuộc trao đổi. Chờ lâu thì bỏ qua để tự điền. */
+export function QuoteFromTalk({ o, close, go, talk, cake, onDelivery }: P & { talk: TalkLine[]; cake: string; onDelivery?: (d: Order['delivery']) => void }) {
+  const { readTalk } = useStore(), [ready, setReady] = useState<SlipReady | null>(null), [skip, setSkip] = useState(false), [how, setHow] = useState<Order['delivery'] | null>(null)
+  useEffect(() => { let on = true; void readTalk(talk, cake).then(f => { if (on) { const r = fillSlip(o, f, talk, Date.now()); setReady(r); onDelivery?.(r.order.delivery) } }); return () => { on = false } }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  if (!ready && !skip) return <Form title="Phiếu chốt" hint="Trợ lý đang đọc cuộc trao đổi để điền sẵn phiếu." ok="Tự điền luôn" ready close={close} run={async () => { setSkip(true); return false }}><p role="status" className="text-muted-foreground">Thường mất vài giây.</p></Form>
+  const filled = skip ? o : ready!.order
+  return <Quote o={{ ...filled, delivery: how ?? filled.delivery }} close={close} go={go} help={skip ? undefined : ready!} onDelivery={onDelivery && (d => { setHow(d); onDelivery(d) })} />
+}
+
+export function Quote({ o, close, go, onDelivery, help }: P & { onDelivery?: (d: Order['delivery']) => void; help?: SlipReady }) {
   const { shop } = useStore(), change = F.isAgreed(o), ship = o.delivery === 'SHIP', start = F.dealOf(o)
   const [cake, setCake] = useState(start.cake), [words, setWords] = useState(start.cakeText), [avoid, setAvoid] = useState(start.avoid), [at, setAt] = useState(o.receiveAt), [address, setAddress] = useState(o.address)
   const [rows, setRows] = useState(() => (o.quoteItems.length ? o.quoteItems : o.lines.length ? o.lines.map(l => ({ label: l.name.slice(0, 50) + (l.quantity > 1 ? ` ×${l.quantity}` : ''), amount: l.unitPrice * l.quantity }))
     : [{ label: ['Bánh', o.custom?.tiers, o.custom?.size].filter(Boolean).join(' '), amount: 0 }]).map((r, i) => ({ ...r, key: i })))
-  const [fee, setFee] = useState(!ship ? 0 : o.quoteNo > 0 ? o.shippingFee : shop.shippingFee), [note, setNote] = useState(change ? '' : o.quoteNote), [hours, setHours] = useState(24)
+  const [fee, setFee] = useState(!ship ? 0 : o.quoteNo > 0 || o.shippingFee ? o.shippingFee : shop.shippingFee), [note, setNote] = useState(change ? '' : o.quoteNote), [hours, setHours] = useState(24)
   const edit = (key: number, p: Partial<(typeof rows)[0]>) => setRows(rows.map(r => r.key === key ? { ...r, ...p } : r))
-  const items = rows.filter(r => r.label.trim() || r.amount).map(({ label, amount }) => ({ label, amount })), sub = items.reduce((s, i) => s + i.amount, 0), total = sub + fee - o.discount
+  const items = rows.filter(r => r.label.trim() || r.amount).map(({ label, amount }) => ({ label, amount })), sub = items.reduce((s, i) => s + i.amount, 0), total = sub + (ship ? fee : 0) - o.discount
+  // Đổi giữa giao và nhận tại tiệm ngay trong hộp này thì phí giao theo đó
+  useEffect(() => { if (ship) setFee(f => f || o.shippingFee || shop.shippingFee) }, [ship]) // eslint-disable-line react-hooks/exhaustive-deps
   const wrong = cake.trim().length < 3 ? 'Ghi rõ mẫu, cỡ, vị bánh.' : ship && address.trim().length < 6 ? 'Ghi địa chỉ giao.' : !(at > Date.now()) ? 'Giờ nhận đã qua.' : !items.length || items.some(i => !i.label.trim() || !i.amount) ? 'Mỗi khoản cần tên và số tiền.' : sub < 50_000 || total <= 0 ? 'Tổng tiền bánh từ 50.000đ.' : ''
   return (
     <Form wide title={change ? 'Đề nghị đổi phiếu' : o.quoteNo > 0 ? `Phiếu chốt lần ${o.quoteNo + 1}` : 'Phiếu chốt'}
       hint={change ? 'Phiếu đang có hiệu lực giữ nguyên tới khi khách đồng ý đề nghị này.' : 'Khách đọc đúng từng dòng dưới đây. Khách đồng ý thì phiếu được chốt, không bên nào tự đổi được.'}
       ok={change ? 'Gửi đề nghị' : 'Gửi phiếu'} ready={!wrong} why={wrong} close={close}
-      run={() => go({ do: 'SendQuote', items, shippingFee: fee, note, validUntil: Date.now() + hours * 3_600_000, deal: { cake, cakeText: words, avoid }, receiveAt: at, address }, change ? 'Đã gửi đề nghị đổi, chờ khách đồng ý' : 'Đã gửi phiếu chốt cho khách')}>
+      run={() => go({ do: 'SendQuote', items, shippingFee: ship ? fee : 0, note, validUntil: Date.now() + hours * 3_600_000, deal: { cake, cakeText: words, avoid }, receiveAt: at, address }, change ? 'Đã gửi đề nghị đổi, chờ khách đồng ý' : 'Đã gửi phiếu chốt cho khách')}>
+      {help && <div role="status" className="rounded-lg bg-panel px-3 py-2 ring-1 ring-border"><p>{help.read ? 'Trợ lý đã điền từ cuộc trao đổi, bạn đọc lại từng dòng rồi sửa.' : 'Trợ lý chưa đọc được cuộc trao đổi, bạn điền tay giúp.'}</p>
+        {!!help.missing.length && <Warn>Chưa thấy nói tới: {help.missing.map(m => m[0]!.toLowerCase() + m.slice(1)).join(', ')}.</Warn>}</div>}
       <Text label="Bánh gồm mẫu, cỡ, vị, trang trí" area value={cake} set={setCake} maxLength={400} />
       <div className="grid gap-4 sm:grid-cols-2">
         <Text label="Chữ trên bánh" optional value={words} set={setWords} maxLength={60} /><Text label="Dị ứng, kiêng" optional value={avoid} set={setAvoid} maxLength={200} placeholder="Chưa hỏi thì hỏi khách trước" />

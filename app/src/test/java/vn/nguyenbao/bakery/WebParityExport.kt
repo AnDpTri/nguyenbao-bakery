@@ -131,7 +131,7 @@ class WebParityExport {
                     s.thin.map { listOf(it.first.id, it.second) }, s.noCost, s.vouchers.map { listOf(it.title, it.orders, it.value) }, s.profit.map { listOf(it.product.id, it.quantity, it.sales, it.profit) }, s.unsold.map { it.id }))
             },
             // Để cuối cùng: dùng chung bộ sinh số ngẫu nhiên nên đứng trước sẽ làm đổi hết các tình huống ở trên
-            "customer" to customerCases(all, now), "says" to contactCases(now), "carts" to cartCases(),
+            "customer" to customerCases(all, now), "says" to contactCases(now), "slips" to slipCases(all, now), "money" to MONEY.map { listOf(it, SlipReader.moneyIn(it).sorted()) }, "carts" to cartCases(),
             "cartRules" to mapOf("maxLines" to MAX_LINES, "sizes" to ShopConfig.sizes.map { listOf(it.label, it.people, it.extra) },
                 "flavors" to ShopConfig.flavors, "addons" to ShopConfig.addons.map { listOf(it.id, it.label, it.price) }))
         File("build/web-parity.json").writeText(json(out))
@@ -142,6 +142,24 @@ class WebParityExport {
             "users" to (listOf(SeedData.demoAdmin) + DemoUserAdminRepository(emptyList()).allUsers().first()).map { mapOf("id" to it.uid, "data" to mapOf("name" to it.name, "email" to it.email, "phone" to it.phone, "role" to it.role.name, "isGuest" to it.isGuest, "createdAt" to it.createdAt, "remindOk" to it.remindOk)) },
             "campaigns" to DemoCampaignRepository().all().first().map { mapOf("id" to it.code, "data" to it.toMap()) }, "reviews" to DemoReviewRepository().all().first().map { mapOf("id" to it.orderId, "data" to it.toMap()) })))
         println("WEB_PARITY ${cases.size} tình huống, ${cases.count { it["error"] == null }} thành công, loại: ${cases.filter { it["error"] == null }.groupingBy { (it["action"] as Map<*, *>)["do"] }.eachCount()}")
+    }
+
+    private val MONEY = listOf("bánh 450k nha", "1tr2", "1 triệu rưỡi", "1,5tr", "450.000đ", "tổng 1.250.000", "số 0981273882", "ship 20 nghìn", "lấy 10 cái", "2 triệu 350", "bánh 18cm 10 người 5h chiều", "500000", "3 trứng", "25,5k", "1tr250 cả hoa", "", "12/2027")
+
+    /** Tự điền phiếu chốt: AI trả đúng, trả bừa và không trả gì */
+    private fun slipCases(all: List<Order>, now: Long): List<Map<String, Any?>> {
+        val day = TimeUtil.dateOf(now)
+        val says = listOf(TalkLine(false, "Mình đặt bánh sinh nhật mẹ"), TalkLine(true, "Bánh 18cm 450k ạ, hoa tươi thêm 50.000đ"), TalkLine(true, "Phí giao 20k"), TalkLine(false, "Bé dị ứng đậu phộng nha"), TalkLine(false, "Mình trả 300k được không"), TalkLine(true, "Dạ 1tr2 cho bánh hai tầng"), TalkLine(false, "ok"), TalkLine(false, "Khỏi viết chữ nha"))
+        return (0 until 400).map {
+            val o = any(*all.toTypedArray()); val talk = if (rnd.nextInt(3) == 0) SlipReader.talkOf(o) else says.filter { rnd.nextInt(4) > 0 }
+            val f = if (it % 20 == 0) null else SlipFacts(any("bánh 18cm cốt vani, màu hồng", "bánh vani màu hồng", "Bánh 20cm", "", "ab", "Bánh 450k", "x".repeat(500)), any("Mừng thọ Bà", "", "c".repeat(80)), rnd.nextInt(4) == 0, any("", "đậu phộng", "Không có", "trứng, sữa"),
+                any("", "SHIP", "PICKUP", "GIAO"), any("", "12 Lương Ngọc Quyến", "abc"), any("", day.plusDays(1).toString(), day.toString(), day.minusDays(1).toString(), day.plusDays(90).toString(), "2026-02-30", "mai"), any("", "17:00", "00:00", "25:00", "9h", "23:59"),
+                any(emptyList(), listOf(QuoteItem("Bánh 18cm", 450_000), QuoteItem("Hoa tươi", 50_000)), listOf(QuoteItem("Bánh", 300_000)), listOf(QuoteItem("Bánh hai tầng", 1_200_000), QuoteItem("Phí giao", 20_000)), listOf(QuoteItem("", 450_000)), listOf(QuoteItem("Bánh", 999_000), QuoteItem("Nến", 0))),
+                any("", "ít ngọt", "giá 450k"))
+            val r = SlipReader.fill(o, f, talk, now)
+            mapOf("order" to mapOf("id" to o.id, "data" to o.toMap()), "facts" to f?.let { x -> mapOf("cake" to x.cake, "cakeText" to x.cakeText, "noText" to x.noText, "avoid" to x.avoid, "delivery" to x.delivery, "address" to x.address, "date" to x.date, "time" to x.time, "note" to x.note, "items" to x.items.map { i -> mapOf("label" to i.label, "amount" to i.amount) }) },
+                "talk" to talk.map { l -> mapOf("shop" to l.shop, "text" to l.text) }, "own" to SlipReader.talkOf(o).map { l -> listOf(l.shop, l.text) }, "out" to mapOf("read" to r.read, "missing" to r.missing, "data" to r.order.toMap()))
+        }
     }
 
     /** Sửa món: bản trước, bản sau, điều còn thiếu, lãi, giá đổi theo phần trăm và dòng lịch sử */

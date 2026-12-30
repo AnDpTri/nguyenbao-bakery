@@ -1,6 +1,9 @@
 package vn.nguyenbao.bakery.ui.orders
 
+import vn.nguyenbao.bakery.util.TimeUtil
 import vn.nguyenbao.bakery.domain.model.ShopDraft
+import vn.nguyenbao.bakery.domain.model.SlipReader
+import vn.nguyenbao.bakery.domain.model.SlipReady
 import vn.nguyenbao.bakery.domain.repository.AdvisorRepository
 import vn.nguyenbao.bakery.domain.model.Product
 import androidx.compose.runtime.getValue
@@ -61,6 +64,8 @@ class OrderDetailViewModel(private val orderId: String, private val auth: AuthRe
         if (draft.isBlank()) return
         act(OrderAction.Message(draft), "Đã gửi lời nhắn") { draft = "" }
     }
+
+    suspend fun readSlip(o: Order): SlipReady { val talk = SlipReader.talkOf(o); return SlipReader.fill(o, advisor.readTalk(talk, o.summary), talk, TimeUtil.now()) }
 
     /** Trợ lý soạn nháp cho tiệm, chỉ chạy khi bấm. Người của tiệm đọc, sửa rồi mới gửi. */
     var assist by mutableStateOf<ShopDraft?>(null); private set

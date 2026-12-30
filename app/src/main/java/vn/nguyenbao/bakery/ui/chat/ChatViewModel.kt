@@ -1,5 +1,6 @@
 package vn.nguyenbao.bakery.ui.chat
 
+import vn.nguyenbao.bakery.domain.model.Side
 import kotlinx.coroutines.flow.map
 import vn.nguyenbao.bakery.data.advisor.AdvisorGuards
 import vn.nguyenbao.bakery.domain.repository.OrderRepository
@@ -124,6 +125,15 @@ class ChatViewModel(private val advisor: AdvisorRepository, private val catalog:
         if (!asked) messages.clear() // chưa nói gì thì khỏi chào hai lần
         if (withPhoto) messages += ChatMessage(false, "Em đã kẹp ảnh vào phiếu đặt bánh, người của tiệm sẽ xem ảnh này." + if (hello) " Bánh dành cho dịp nào và khoảng mấy người ăn ạ?" else "")
         else if (hello) messages += ChatMessage(false, CopyPool.agentHello)
+    }
+    /** Khách đã kể với trợ lý hoặc với tiệm trong hai ngày qua thì phiếu nhặt sẵn, khỏi hỏi lại từ đầu. */
+    fun startOrderFrom(slip: CustomOrderViewModel) {
+        if (typing || ordering) return
+        val fresh = contact.value?.messages.orEmpty().filter { it.at > TimeUtil.now() - 2 * 86_400_000L }.map { ChatMessage(it.side == Side.CUSTOMER, it.text) }
+        val told = (fresh + messages.dropWhile { !it.fromUser }).takeLast(12)
+        if (told.none { it.fromUser }) return startOrder()
+        ordering = true; typing = true
+        viewModelScope.launch { messages += slip.ask(told, "Mình muốn đặt bánh riêng. Bạn ghi vào phiếu những điều mình đã nói ở trên rồi hỏi tiếp mục còn thiếu."); typing = false; persist() }
     }
     fun stopOrder(slip: CustomOrderViewModel) { if (typing) return; ordering = false; slip.resetSlip(); messages += ChatMessage(false, "Em đã bỏ phiếu đặt bánh. Bạn cần hỏi gì thêm cứ nhắn em ạ.") }
     fun backToAdvisor() { picked = null; cakeId = ""; say = "" }

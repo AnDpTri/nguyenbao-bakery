@@ -5,6 +5,8 @@ import vn.nguyenbao.bakery.domain.model.missingFor
 import vn.nguyenbao.bakery.domain.model.dealOf
 import vn.nguyenbao.bakery.domain.model.Side
 import vn.nguyenbao.bakery.domain.model.ShopDraft
+import vn.nguyenbao.bakery.domain.model.SlipFacts
+import vn.nguyenbao.bakery.domain.model.TalkLine
 import vn.nguyenbao.bakery.domain.model.OrderFlow
 import vn.nguyenbao.bakery.domain.model.Order
 import vn.nguyenbao.bakery.domain.model.LogType
@@ -223,6 +225,9 @@ class MenuAdvisor : AdvisorRepository {
             else "Bạn cho tiệm hỏi thêm: " + missing.joinToString("; ") { it.replaceFirstChar(Char::lowercase) } + "?"
         return ShopDraft(missing, (hello + ask).take(OrderFlow.TEXT_MAX), dealOf(o), "mẫu câu có sẵn")
     }
+
+    /** Không có AI thì không đoán: tiệm tự điền */
+    override suspend fun readTalk(talk: List<TalkLine>, cake: String): SlipFacts? = null
 
     override suspend fun draftContactReply(c: Contact): String { delay(300); return contactDraft(c) }
     fun contactDraft(c: Contact) = if (AdvisorGuards.mentionsAllergy(c.messages.lastOrNull { it.side == Side.CUSTOMER }?.text.orEmpty()))

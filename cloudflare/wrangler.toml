@@ -21,3 +21,7 @@ class_name = "Quota"
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Quota"]
+
+# Đọc cuộc trao đổi để điền sẵn phiếu chốt (slip.js), trong hạn mức miễn phí
+[ai]
+binding = "AI"

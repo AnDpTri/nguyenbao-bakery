@@ -3,6 +3,7 @@ import { toast } from 'sonner'
 import * as F from '../../../web-shared/flow.ts'
 import type { Edit } from '../../../web-shared/products.ts'
 import { DEFAULTS } from '../../../web-shared/shop.ts'
+import type { SlipFacts, TalkLine } from '../../../web-shared/slip.ts'
 import type { Action, Actor, Campaign, Category, Contact, Customer, Order, Product, ProductPrivate, Review, Role, ShopSettings } from '../../../web-shared/types.ts'
 
 export type Me = Actor & { email: string }
@@ -20,6 +21,8 @@ export interface Backend {
   say(uid: string, text: string, by: Actor, order?: string): Promise<void>
   /** Lập đơn từ cuộc nhắn kèm phiếu chốt đầu tiên, trả về mã đơn */
   openFromContact(c: Contact, cake: Product | undefined, delivery: Order['delivery'], quote: Action, by: Actor): Promise<string>
+  /** AI đọc cuộc trao đổi để điền sẵn phiếu chốt; null là chưa đọc được, tiệm tự điền */
+  readTalk(talk: TalkLine[], cake: string): Promise<SlipFacts | null>
   closeContact(uid: string): Promise<void>
   saveProducts(edits: Edit[], by: Actor, reason: string): Promise<void>
   deleteDraft(id: string): Promise<void>
@@ -40,6 +43,7 @@ type Store = Data & {
   act(id: string, a: Action, done: string): Promise<boolean>
   say(uid: string, text: string): Promise<boolean>
   openFromContact(c: Contact, cake: Product | undefined, delivery: Order['delivery'], quote: Action): Promise<boolean>
+  readTalk: Backend['readTalk']
   closeContact(uid: string): Promise<boolean>
   saveProducts(edits: Edit[], reason: string, done: string): Promise<boolean>
   deleteDraft(id: string, done: string): Promise<boolean>
@@ -66,6 +70,7 @@ export function StoreProvider({ backend, me, children }: { backend: Backend; me:
       act: (id, a, done) => run(backend.act(id, a, me), done),
       say: (uid, text) => run(backend.say(uid, text, me), ''),
       openFromContact: (c, cake, delivery, quote) => run(backend.openFromContact(c, cake, delivery, quote, me).then(id => backend.say(c.uid, 'Tiệm gửi bạn phiếu chốt. Bạn xem từng khoản, đúng rồi thì bấm đồng ý nhé.', me, id)), 'Đã gửi phiếu chốt cho khách'),
+      readTalk: (talk, cake) => backend.readTalk(talk, cake).catch(() => null),
       closeContact: uid => run(backend.closeContact(uid), 'Đã khép. Khách nhắn lại thì tự mở'),
       saveProducts: (edits, reason, done) => run(backend.saveProducts(edits, me, reason), done),
       deleteDraft: (id, done) => run(backend.deleteDraft(id), done),

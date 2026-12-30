@@ -3,13 +3,14 @@ import { useEffect, useRef, useState } from 'react'
 import { cn } from 'cn'
 import { Link, useParams } from 'react-router'
 import { CakeImage } from '@/components/cake'
-import { Quote } from '@/components/steps'
+import { QuoteFromTalk } from '@/components/steps'
 import { Empty, enterSends, PageHead, telLink, zaloLink } from '@/components/parts'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import * as F from '@shared/flow.ts'
 import { ASK_PRICE, needsTalk } from '@shared/products.ts'
 import { useStore } from '@/lib/store'
+import { talkOfContact } from '@shared/slip.ts'
 import type { Contact, Order } from '@shared/types.ts'
 
 const drafts = new Map<string, string>()
@@ -70,6 +71,6 @@ function Talk({ k }: { k: Contact }) {
       <Textarea aria-label={`Trả lời ${k.name}`} rows={2} value={text} maxLength={F.TEXT_MAX} onChange={e => type(e.target.value)} onKeyDown={enterSends(() => void send())} placeholder="Trả lời khách. Enter để gửi, Shift Enter để xuống dòng" className="max-h-40 min-h-12 resize-none bg-transparent focus-visible:outline-none" />
       <div className="flex items-center justify-between gap-2"><Button variant="secondary" size="sm" className="bg-selected" disabled={!answered} title={answered ? undefined : 'Trả lời khách trước, thống nhất rồi hãy lập phiếu'} onClick={() => setHow('PICKUP')}>Lập phiếu chốt</Button><Button size="icon" className="rounded-full pointer-coarse:size-11" aria-label="Gửi lời nhắn" disabled={!text.trim() || busy} onClick={() => void send()}><SendHorizontal /></Button></div>
     </div></div>
-    {how && <Quote o={F.orderFromContact('mới', k, cake, how, me, t0)} onDelivery={setHow} close={() => setHow(null)} go={a => openFromContact(k, cake, how, a)} />}
+    {how && <QuoteFromTalk o={F.orderFromContact('mới', k, cake, how, me, t0)} talk={talkOfContact(k)} cake={cake?.name ?? ''} onDelivery={setHow} close={() => setHow(null)} go={a => openFromContact(k, cake, how, a)} />}
   </>
 }
