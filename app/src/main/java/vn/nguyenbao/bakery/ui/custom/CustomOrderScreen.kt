@@ -5,6 +5,7 @@ import vn.nguyenbao.bakery.domain.model.Shop
 import androidx.compose.ui.platform.LocalContext
 
 import android.net.Uri
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -86,24 +87,23 @@ import vn.nguyenbao.bakery.ui.components.TopNav
 import vn.nguyenbao.bakery.ui.theme.Bakery
 import vn.nguyenbao.bakery.util.TimeUtil
 
+/** Tự điền phiếu đặt bánh riêng, mở từ phiếu trong khung Liên hệ và dùng chung dữ liệu với nó. */
 @Composable
-fun CustomOrderScreen(onBack: () -> Unit, onSubmitted: (String) -> Unit) {
-    val vm = appViewModel { CustomOrderViewModel(it.auth, it.orders, it.advisor, it.model3d) }
+fun CustomOrderScreen(onBack: () -> Unit, onSubmitted: (String) -> Unit, vm: CustomOrderViewModel) {
     val c = Bakery.colors
     val scroll = rememberScrollState()
     LaunchedEffect(vm.step) { scroll.scrollTo(0) }
 
-    if (vm.agentMode) { AgentOrderScreen(vm, onBack, onSubmitted); return }
+    BackHandler { if (vm.step > 0) vm.back() else onBack() }
 
     Column(Modifier.fillMaxSize().background(c.background).imePadding()) {
         TopNav("Đặt bánh riêng", onBack = { if (vm.step > 0) vm.back() else onBack() }, modifier = Modifier.statusBarsPadding(),
-            trailing = { TextLink("Chat với trợ lý", { vm.agentMode = true }) })
+            trailing = { TextLink("Về chat", onBack) })
         Column(Modifier.weight(1f).verticalScroll(scroll).padding(horizontal = 18.dp).padding(bottom = 16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
             StepHeader(vm.steps, vm.step)
             if (vm.step == 0) {
                 ShopCakeGalleryEntry(vm)
-                ShopModelsStrip()
             }
             when (vm.step) {
                 0 -> DesignStep(vm)
@@ -122,7 +122,7 @@ fun CustomOrderScreen(onBack: () -> Unit, onSubmitted: (String) -> Unit) {
                 1 -> { OutlineButton("Quay lại", vm::back); PrimaryButton("Tiếp tục", vm::next, Modifier.weight(1f)) }
                 else -> {
                     OutlineButton("Sửa", { vm.goTo(0) })
-                    PrimaryButton("Gửi yêu cầu", { vm.submit(onSubmitted) }, Modifier.weight(1f), loading = vm.submitting)
+                    PrimaryButton("Gửi phiếu cho tiệm", { vm.submit(onSubmitted) }, Modifier.weight(1f), loading = vm.submitting)
                 }
             }
         }
@@ -197,12 +197,8 @@ private fun DesignStep(vm: CustomOrderViewModel) {
             }
         }
     }
-    SectionCard("Xem trước chiếc bánh", "Không bắt buộc") {
-        Text("Chọn xong các mục trên, bạn có thể tạo ảnh minh hoạ và dựng mô hình 3D để xoay xem trước.",
-            style = Bakery.type.muted, color = c.muted)
-        if (vm.aiImage != null || vm.model3d != null || vm.userPhoto != null)
-            PreviewSwitcher(vm.color, if (vm.model3d != null) 240.dp else 200.dp, vm.aiImage, vm.model3d, vm.userPhoto)
-        CakeAiSteps(vm)
+    if (vm.aiImage != null || vm.model3d != null || vm.userPhoto != null) SectionCard("Chiếc bánh bạn gửi kèm") {
+        PreviewSwitcher(vm.color, if (vm.model3d != null) 240.dp else 200.dp, vm.aiImage, vm.model3d, vm.userPhoto)
     }
 }
 

@@ -205,6 +205,8 @@ data class Model3DJob(val status: String, val progress: Int = 0, val path: Strin
 /** Dựng mô hình 3D từ ảnh bánh qua máy chủ của tiệm (máy chủ gọi Tripo, khoá API không nằm trong app). */
 interface Model3DRepository {
     val available: Boolean
+    /** Máy chủ đang chạy thử: ảnh nào cũng trả về cùng một mô hình mẫu, không tốn tiền. */
+    suspend fun trial(): Boolean = false
     suspend fun start(image: Bitmap): Result<String>
     suspend fun status(taskId: String): Result<Model3DJob>
     suspend fun download(path: String, dest: File): Result<File>

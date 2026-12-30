@@ -1,9 +1,0 @@
-{
-  "compilerOptions": {
-    "target": "ES2023", "lib": ["ES2023", "DOM", "DOM.Iterable"], "module": "ESNext", "moduleResolution": "bundler", "jsx": "react-jsx",
-    "strict": true, "noEmit": true, "skipLibCheck": true, "isolatedModules": true, "erasableSyntaxOnly": true, "allowImportingTsExtensions": true, "noUnusedLocals": true,
-    "types": ["vite/client", "node"],
-    "paths": { "@/*": ["./src/*"], "@bo3d/*": ["../bo-3d/*"], "three": ["./node_modules/@types/three"], "three/addons/*": ["./node_modules/@types/three/examples/jsm/*"] }
-  },
-  "include": ["src", "tests", "vite.config.ts", "../bo-3d/*.ts"]
-}

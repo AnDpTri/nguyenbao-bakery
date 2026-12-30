@@ -101,7 +101,7 @@ import vn.nguyenbao.bakery.ui.components.BIcon
 import vn.nguyenbao.bakery.ui.components.Divider
 import vn.nguyenbao.bakery.ui.components.Ico
 import vn.nguyenbao.bakery.ui.components.popOnChange
-import vn.nguyenbao.bakery.ui.custom.CustomOrderScreen
+import vn.nguyenbao.bakery.ui.custom.Studio3DScreen
 import vn.nguyenbao.bakery.ui.detail.ProductDetailScreen
 import vn.nguyenbao.bakery.ui.home.HomeScreen
 import vn.nguyenbao.bakery.ui.notifications.NotificationsScreen
@@ -121,6 +121,7 @@ import vn.nguyenbao.bakery.ui.theme.Bakery
 object Routes {
     const val HOME = "home"
     const val CUSTOM = "custom"
+    const val STUDIO = "studio"
     const val CHAT = "chat"
     const val CART = "cart"
     const val ORDERS = "orders"
@@ -176,7 +177,7 @@ private data class Tab(val route: String, val nav: String, val label: String, va
 
 private val customerTabs = listOf(
     Tab(Routes.HOME, Routes.HOME, "Trang chủ", Ico.Home),
-    Tab(Routes.CUSTOM, Routes.CUSTOM, "Đặt riêng", Ico.Cake),
+    Tab(Routes.STUDIO, Routes.STUDIO, "Bánh 3D", Ico.Cake),
     Tab(Routes.CHAT, Routes.CHAT, "Liên hệ", Ico.Chat),
     // Giỏ hàng và Đơn hàng nằm trên đầu trang chủ; Thông báo và Tài khoản ở thanh dưới
     Tab(Routes.NOTIFICATIONS, Routes.NOTIFICATIONS, "Thông báo", Ico.Bell),
@@ -197,7 +198,7 @@ private val staffTabs = listOf(
     Tab(Routes.ACCOUNT, Routes.ACCOUNT, "Tài khoản", Ico.User),
 )
 /** Màn hình có thanh tab dưới. Màn tác vụ (chi tiết, đặt riêng, trợ lý) ẩn thanh tab để tập trung. */
-private val customerTabRoutes = setOf(Routes.HOME, Routes.NOTIFICATIONS, Routes.ACCOUNT, Routes.CART, Routes.ORDERS)
+private val customerTabRoutes = setOf(Routes.HOME, Routes.STUDIO, Routes.NOTIFICATIONS, Routes.ACCOUNT, Routes.CART, Routes.ORDERS)
 private val adminTabRoutes = setOf(Routes.ADMIN_HOME, Routes.ADMIN_ORDERS, Routes.ADMIN_CONTACTS, Routes.ADMIN_PRODUCTS, Routes.ADMIN_SHOP, Routes.ACCOUNT)
 @Composable
 private fun StatusBarIcons(light: Boolean) {
@@ -283,18 +284,16 @@ private fun CustomerApp() {
                     onBuyNow = { _ -> nav.navigate(Routes.CART) { popUpTo(Routes.HOME) } },
                     onOpenProduct = { id -> nav.navigate(Routes.detail(id)) }, onAsk = { id -> nav.navigate(Routes.askAbout(id)) })
             }
-            composable(Routes.CUSTOM) {
-                CustomOrderScreen(onBack = { nav.popBackStack() }, onSubmitted = { id ->
-                    nav.navigate(Routes.order(id)) { popUpTo(Routes.HOME) }; show("Đã gửi yêu cầu $id, tiệm sẽ trao đổi với bạn")
-                })
+            // Đặt bánh riêng, hỏi trợ lý và gặp người của tiệm cùng một khung chat
+            val sent = { id: String -> nav.navigate(Routes.order(id)) { popUpTo(Routes.HOME) }; show("Đã gửi yêu cầu $id, tiệm sẽ trao đổi với bạn") }
+            val open = { id: String, size: Int -> nav.navigate(Routes.detail(id, size)) }
+            composable(Routes.CUSTOM) { ChatScreen(order = true, onBack = { nav.popBackStack() }, onOpenProduct = open, onSubmitted = sent, onOpenOrder = { nav.navigate(Routes.order(it)) }) }
+            composable(Routes.STUDIO) {
+                Studio3DScreen(padding) { slip, back -> ChatScreen(order = true, onBack = back, onOpenProduct = open, onSubmitted = sent, onOpenOrder = { nav.navigate(Routes.order(it)) }, slip = slip) }
             }
-            composable(Routes.CHAT) {
-                ChatScreen(onBack = { nav.popBackStack() }, onOpenProduct = { id, size -> nav.navigate(Routes.detail(id, size)) },
-                    onCustomOrder = { nav.navigate(Routes.CUSTOM) }, onOpenOrder = { nav.navigate(Routes.order(it)) })
-            }
+            composable(Routes.CHAT) { ChatScreen(onBack = { nav.popBackStack() }, onOpenProduct = open, onSubmitted = sent, onOpenOrder = { nav.navigate(Routes.order(it)) }) }
             composable(Routes.CHAT_CAKE, listOf(navArgument("cake") { type = NavType.StringType })) { e ->
-                ChatScreen(e.arguments?.getString("cake").orEmpty(), onBack = { nav.popBackStack() }, onOpenProduct = { id, size -> nav.navigate(Routes.detail(id, size)) },
-                    onCustomOrder = { nav.navigate(Routes.CUSTOM) }, onOpenOrder = { nav.navigate(Routes.order(it)) })
+                ChatScreen(e.arguments?.getString("cake").orEmpty(), onBack = { nav.popBackStack() }, onOpenProduct = open, onSubmitted = sent, onOpenOrder = { nav.navigate(Routes.order(it)) })
             }
             composable(Routes.CART) {
                 CartScreen(onBrowse = { nav.navigate(Routes.HOME) { popUpTo(Routes.HOME) { inclusive = true } } }, contentPadding = padding,

@@ -113,7 +113,7 @@ fun OrdersScreen(contentPadding: PaddingValues, onMessage: (String) -> Unit, onO
         TopNav("Đơn của tôi", modifier = Modifier.padding(top = contentPadding.calculateTopPadding()))
         Spacer(Modifier.height(10.dp))
         UnderlineTabs(listOf("Đang xử lý (${active.size})", "Đã xong (${past.size})"), vm.tab, { vm.tab = it }, Modifier.padding(horizontal = 18.dp))
-        if (shown.isEmpty()) { EmptyState(Ico.Receipt, if (vm.tab == 0) "Chưa có đơn đang xử lý.\nBạn chọn bánh ở Trang chủ, hoặc vào Đặt riêng để trao đổi với tiệm." else "Chưa có đơn đã xong"); return }
+        if (shown.isEmpty()) { EmptyState(Ico.Receipt, if (vm.tab == 0) "Chưa có đơn đang xử lý.\nBạn chọn bánh ở Trang chủ, hoặc vào Liên hệ để trao đổi với tiệm." else "Chưa có đơn đã xong"); return }
         LazyColumn(contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 14.dp, bottom = contentPadding.calculateBottomPadding() + 16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
             itemsIndexed(shown, key = { _, o -> o.id }) { i, o ->

@@ -352,7 +352,7 @@ data class CustomForm(
     /** Các mục bắt buộc còn thiếu, theo thứ tự agent sẽ hỏi. */
     fun missing(): List<String> = buildList {
         if (occasion == null) add("occasion")
-        if (size == null) add("size")
+        if (this@CustomForm.size == null) add("size") // size trần ở đây là độ dài danh sách đang dựng
         if (base == null) add("base")
         if (color == null) add("color")
         if (cakeText == null) add("cakeText")
@@ -381,6 +381,8 @@ data class CustomAgentReply(
     /** Gợi ý trả lời nhanh cho câu hỏi tiếp theo */
     val quickReplies: List<String> = emptyList(),
     val source: String = "",
+    /** Mục trợ lý đang hỏi, để phiếu trỏ đúng chỗ đó; null thì là mục còn thiếu đầu tiên */
+    val asking: String? = null,
 )
 
 data class ChatMessage(

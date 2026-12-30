@@ -66,7 +66,7 @@ fun ContactBubble(m: ContactMessage, me: Side, myUid: String, onInvite: (() -> U
     Column(Modifier.fillMaxWidth(), horizontalAlignment = if (own) Alignment.End else Alignment.Start) {
         if (cake != null) AskedCake(cake, Modifier.widthIn(max = 290.dp).padding(bottom = 4.dp))
         Text(m.text, style = Bakery.type.body, color = if (own) c.onPrimary else c.text,
-            modifier = Modifier.widthIn(max = 290.dp).clip(RoundedCornerShape(14.dp)).background(if (own) c.primary else if (LocalPlain.current) c.soft else c.surface).padding(horizontal = 12.dp, vertical = 8.dp))
+            modifier = Modifier.widthIn(max = 290.dp).clip(RoundedCornerShape(14.dp)).background(if (own) c.primary else if (LocalPlain.current) c.soft else c.surface).holdToCopy(m.text).padding(horizontal = 12.dp, vertical = 8.dp))
         Text("$who, ${TimeUtil.receiveLabel(m.at)}", style = Bakery.type.muted.copy(fontSize = 11.5.sp), color = c.muted, modifier = Modifier.padding(top = 2.dp))
         if (m.order.isNotBlank() && onOrder != null) SoftButton(if (me == Side.CUSTOMER) "Xem phiếu chốt #${m.order} ›" else "Mở đơn #${m.order} ›", { onOrder(m.order) })
         if (m.invite && onInvite != null) SoftButton("Mở phiếu đặt bánh ›", onInvite)
@@ -98,13 +98,14 @@ fun AiPartCard(text: String) {
 }
 
 @Composable
-fun ContactComposer(draft: String, onDraft: (String) -> Unit, hint: String, sending: Boolean, onSend: () -> Unit) {
+fun ContactComposer(draft: String, onDraft: (String) -> Unit, hint: String, sending: Boolean, photo: PhotoSource? = null, onSend: () -> Unit) {
     val c = Bakery.colors
     val ready = draft.isNotBlank() && !sending
     Column(Modifier.fillMaxWidth().background(c.surface).navigationBarsPadding()) {
         Divider()
         Row(Modifier.padding(horizontal = 14.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-            BakeryTextField(draft, { onDraft(it.take(ContactFlow.TEXT_MAX)) }, Modifier.weight(1f), placeholder = hint, singleLine = false)
+            if (photo != null) { IconCircleButton(Ico.Image, "Gửi ảnh mẫu bánh", photo.open); Spacer(Modifier.width(8.dp)) }
+            BakeryTextField(draft, { onDraft(it.take(ContactFlow.TEXT_MAX)) }, Modifier.weight(1f).then(photo?.pasteKeys ?: Modifier), placeholder = hint, singleLine = false)
             Spacer(Modifier.width(8.dp))
             IconCircleButton(Ico.Send, "Gửi lời nhắn", { if (ready) onSend() }, background = if (ready) c.primary else c.soft, tint = if (ready) c.onPrimary else c.muted, border = false)
         }

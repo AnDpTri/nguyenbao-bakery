@@ -10,6 +10,7 @@ import kotlinx.coroutines.Dispatchers
 import android.graphics.BitmapFactory
 
 import android.content.ContentResolver
+import android.content.res.AssetManager
 
 import android.graphics.Bitmap
 import android.net.Uri
@@ -77,7 +78,6 @@ import vn.nguyenbao.bakery.domain.repository.AuthRepository
 import vn.nguyenbao.bakery.domain.repository.Model3DRepository
 import vn.nguyenbao.bakery.domain.repository.NewCustomRequest
 import vn.nguyenbao.bakery.domain.repository.OrderRepository
-import vn.nguyenbao.bakery.ui.common.CopyPool
 import vn.nguyenbao.bakery.ui.common.appViewModel
 import vn.nguyenbao.bakery.ui.components.ActionBar
 import vn.nguyenbao.bakery.ui.components.BIcon
@@ -121,6 +121,15 @@ class CustomOrderViewModel(private val auth: AuthRepository, private val orders:
         }
     }
 
+    /** Ảnh dán từ bộ nhớ tạm: chép ra file riêng, vì quyền đọc mất khi khách chép thứ khác. */
+    fun pastePhoto(uri: Uri, resolver: ContentResolver, dir: File, onDone: (Boolean) -> Unit = {}) {
+        viewModelScope.launch {
+            val f = File(dir, "dan-${TimeUtil.now()}.jpg")
+            withContext(Dispatchers.IO) { runCatching { resolver.openInputStream(uri)!!.use { i -> f.outputStream().use { i.copyTo(it) } } } }
+                .onSuccess { pickPhoto(Uri.fromFile(f), resolver); onDone(true) }.onFailure { error = "Chưa dán được ảnh này. Bạn chọn ảnh từ máy giúp em nhé."; onDone(false) }
+        }
+    }
+
     private fun decodeScaled(uri: Uri, resolver: ContentResolver, maxSide: Int): Bitmap? = runCatching {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
@@ -136,32 +145,25 @@ class CustomOrderViewModel(private val auth: AuthRepository, private val orders:
     var budget by mutableIntStateOf(1)
     var note by mutableStateOf("")
     var submitting by mutableStateOf(false); private set
-    // ----- AI agent trò chuyện (mặc định) -----
-    var agentMode by mutableStateOf(true)
-    val agentMessages = mutableStateListOf(
-        ChatMessage(false, CopyPool.agentHello),
-    )
-    var agentQuick by mutableStateOf(listOf("Sinh nhật 10 người", "Mừng thọ ông bà", "Kỷ niệm ngày cưới", "Bánh cho bé"))
-    var agentDraft by mutableStateOf("")
-    var agentTyping by mutableStateOf(false); private set
+    // ----- Trợ lý ghi phiếu, nói chuyện ngay trong khung Liên hệ -----
+    var quick by mutableStateOf(FIRST_REPLIES); private set
     var form by mutableStateOf(CustomForm()); private set
-    private var lastAsked: String? = null
-    val agentSource get() = advisor.sourceName
+    /** Mục trợ lý đang hỏi */
+    var lastAsked by mutableStateOf<String?>(null); private set
 
-    fun sendToAgent(text: String = agentDraft) {
-        val q = text.trim()
-        if (q.isEmpty() || agentTyping) return
-        agentMessages += ChatMessage(true, q); agentDraft = ""; agentQuick = emptyList(); agentTyping = true; error = null
-        viewModelScope.launch {
-            val r = advisor.customOrderAgent(agentMessages.toList(), q, form, lastAsked)
-            form = r.form
-            applyForm(r.form)
-            lastAsked = r.form.missing().firstOrNull()
-            agentMessages += ChatMessage(false, r.text, source = r.source)
-            agentQuick = r.quickReplies
-            agentTyping = false
-        }
+    /** Một lượt: đọc câu khách vừa nói, ghi vào phiếu và hỏi tiếp mục còn thiếu. */
+    suspend fun ask(history: List<ChatMessage>, words: String): ChatMessage {
+        quick = emptyList(); error = null
+        val r = advisor.customOrderAgent(history, words, form, lastAsked)
+        form = r.form; applyForm(r.form)
+        lastAsked = r.asking ?: r.form.missing().firstOrNull(); quick = r.quickReplies
+        return ChatMessage(false, r.text, source = r.source)
     }
+
+    /** Khách thôi không đặt: bỏ phiếu đang ghi. */
+    fun resetSlip() { form = CustomForm(); lastAsked = null; quick = FIRST_REPLIES; error = null; cakeText = ""; goTo(0); clearCake() }
+
+    private companion object { val FIRST_REPLIES = listOf("Sinh nhật 10 người", "Mừng thọ ông bà", "Kỷ niệm ngày cưới", "Bánh cho bé") }
 
     // ----- Bước 3: dựng mô hình 3D (GLB) từ ảnh AI, qua máy chủ của tiệm -----
     /** Các file mô hình theo mức chi tiết (nhẹ → nặng); trình xem tự chọn mức theo FPS của máy. */
@@ -173,22 +175,29 @@ class CustomOrderViewModel(private val auth: AuthRepository, private val orders:
     private var cacheDir: File? = null
     private var modelJob: Job? = null
 
-    /** Gọi khi mở màn hình: nhớ thư mục lưu file và nạp mô hình gần nhất (nếu có). */
-    fun refreshModel(dir: File, legacyFilesDir: File? = null) {
-        cacheDir = dir
-        // Bản cũ lưu mô hình trong files/ (không tự dọn): xoá đi để trả chỗ cho máy
-        legacyFilesDir?.let { File(it, "models").takeIf { d -> d.exists() }?.deleteRecursively() }
-        if (model3d == null) model3d = latestLocalModel(File(dir, "models"))
+    /** Màn Bánh 3D: nhớ chỗ lưu mô hình. */
+    fun useCache(dir: File, assets: AssetManager) { cacheDir = dir; this.assets = assets }
+    private var assets: AssetManager? = null
+
+    /** Chế độ thử: dùng mô hình đóng sẵn trong app, vì kết quả cũ trên máy chủ dựng 3D chỉ được giữ 7 ngày. Để thư mục riêng cho khỏi lẫn với bánh của khách. */
+    private suspend fun sample(from: AssetManager, dir: File): List<File> = withContext(Dispatchers.IO) {
+        listOf("bow_lo.glb", "bow_md.glb").map { name ->
+            File(dir, "models/mau/$name").also { f -> if (f.length() == 0L) { f.parentFile?.mkdirs(); from.open("models/$name").use { i -> f.outputStream().use { i.copyTo(it) } } } }
+        }
     }
 
-    /** Mô hình gần nhất trong máy: bộ nhiều mức {id}_lo/md/hi.glb, hoặc một file .glb lẻ. */
-    private fun latestLocalModel(dir: File): List<File>? {
-        val files = dir.listFiles { f -> f.isFile && f.name.endsWith(".glb") && f.length() > 0 }?.toList().orEmpty()
-        if (files.isEmpty()) return null
-        val newest = files.maxBy { it.lastModified() }
-        val m = Regex("^(.*)_(lo|md|hi)\\.glb$").find(newest.name) ?: return listOf(newest)
-        val id = m.groupValues[1]
-        return listOf("lo", "md", "hi").map { File(dir, "${id}_$it.glb") }.filter { it.exists() && it.length() > 0 }
+    /** Máy chủ đang chạy thử thì trả về một mô hình mẫu, phải nói rõ với khách. */
+    var trial by mutableStateOf(false); private set
+    fun checkTrial() { viewModelScope.launch { trial = modelRepo.trial() } }
+
+    /** Mô hình mẫu không phải bánh của khách nên không đi theo phiếu đặt. */
+    fun dropSample() { if (trial) model3d = null }
+
+    /** Bỏ chiếc bánh đang làm, kể cả lượt dựng đang chờ. */
+    fun clearCake() {
+        modelJob?.cancel(); imageJob?.cancel()
+        modelBusy = false; modelProgress = 0; modelError = null; model3d = null
+        userPhoto = null; referenceImage = null; note = ""; aiImage = null; aiImageError = null; aiImageLoading = false
     }
 
     /** Dựng 3D từ ảnh AI (mặc định) hoặc từ ảnh có sẵn của khách ([fromPhoto]). */
@@ -199,6 +208,11 @@ class CustomOrderViewModel(private val auth: AuthRepository, private val orders:
         modelJob?.cancel()
         modelBusy = true; modelProgress = 0; modelError = null
         modelJob = viewModelScope.launch {
+            val packed = assets
+            if (trial && packed != null) {
+                runCatching { sample(packed, dir) }.onSuccess { model3d = it }.onFailure { modelError = "Chưa mở được mô hình mẫu." }
+                modelBusy = false; return@launch
+            }
             val fail: (String?) -> Unit = { modelError = it ?: "Chưa dựng được mô hình 3D."; modelBusy = false }
             val taskId = modelRepo.start(img).getOrElse { fail(it.message); return@launch }
             var misses = 0
@@ -236,15 +250,15 @@ class CustomOrderViewModel(private val auth: AuthRepository, private val orders:
     /** Ảnh vừa tạo bằng bản miễn phí (chất lượng thấp hơn Gemini) */
     var aiImageFree by mutableStateOf(false); private set
 
-    /** Phiếu từ các lựa chọn ở chế độ chọn tay (để sinh ảnh đúng cái khách đang chọn). */
-    private fun manualForm() = form.copy(size = size, tiers = tiers, base = base, filling = filling, color = color,
-        cakeText = cakeText.takeIf { it.isNotBlank() })
+    /** Tạo ảnh chỉ từ lời tả của khách (màn Bánh 3D); lời tả đi theo phiếu nếu khách đặt. */
+    fun imageFromWords(words: String) { note = words.trim(); drawCake(CustomForm(note = words.trim())) }
 
-    fun generateImage() {
+    private var imageJob: Job? = null
+    private fun drawCake(f: CustomForm) {
         if (aiImageLoading) return
         aiImageLoading = true; aiImageError = null
-        viewModelScope.launch {
-            advisor.generateCakeImage(if (agentMode) form else manualForm())
+        imageJob = viewModelScope.launch {
+            advisor.generateCakeImage(f)
                 .onSuccess { aiImage = it; aiImageFree = advisor.lastImageSource == "free"; model3d = null; modelError = null }
                 .onFailure { aiImageError = it.message }
             aiImageLoading = false

@@ -123,6 +123,9 @@ fun assetModelUrl(name: String) = "${BASE}assets/models/$name"
 fun Model3DViewer(modelFile: File, modifier: Modifier = Modifier, background: String = "#FFFDF9") =
     Model3DViewer(listOf(modelFile), modifier, background)
 
+/** Nền trong: bánh đứng thẳng trên giao diện phía dưới, lời hướng dẫn do màn đó tự ghi */
+const val CLEAR = "#00000000"
+
 internal const val BASE = "https://appassets.androidplatform.net/"
 
 /**
@@ -157,14 +160,14 @@ private fun html(urls: List<String>, bg: String): String {
         <script type="module" src="${BASE}assets/viewer/model-viewer.min.js"></script>
         <style>
           html,body{margin:0;height:100%;background:$bg;font-family:sans-serif;overflow:hidden}
-          model-viewer{position:fixed;inset:0;width:100vw;height:100vh;display:block;--poster-color:transparent;--progress-bar-color:#B8925A}
+          model-viewer{position:fixed;inset:0;width:100vw;height:100vh;display:block;--poster-color:transparent;--progress-bar-color:${if (bg == CLEAR) "transparent" else "#B8925A"}}
           .hint{position:fixed;bottom:2px;width:100%;text-align:center;color:#75655A;font-size:12px;pointer-events:none}
         </style></head><body>
         <model-viewer alt="Mô hình 3D chiếc bánh" camera-controls auto-rotate auto-rotate-delay="800"
           rotation-per-second="18deg" shadow-intensity="0.8" shadow-softness="1" tone-mapping="neutral" exposure="1.12"
           environment-image="neutral" camera-orbit="30deg 70deg auto" interaction-prompt="none" touch-action="none">
         </model-viewer>
-        <div class="hint">Kéo để xoay · chụm hai ngón để phóng to</div>
+        ${if (bg == CLEAR) "" else "<div class=\"hint\">Kéo để xoay · chụm hai ngón để phóng to</div>"}
         <script>
           const LEVELS = [$srcs];
           // Tự tăng/giảm chi tiết theo hiệu năng, đo liên tục trong lúc xem.

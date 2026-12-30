@@ -45,4 +45,9 @@ class CustomAgentTest {
         assertEquals("", f.cakeText)
         assertFalse("cakeText" in f.missing())
     }
+
+    @Test fun phieuTrongThieuDuMuoiMuc() {
+        assertEquals(10, CustomForm().missing().size)
+        assertFalse(CustomForm().ready)
+    }
 }

@@ -23,7 +23,13 @@ object CakeImagePrompt {
     private val basesEn = listOf("vanilla", "chocolate", "matcha green tea", "red velvet")
     private val fillingsEn = listOf("fresh whipped cream", "cream cheese", "strawberry jam")
 
+    /** Lời tả của khách khi phiếu chưa có lựa chọn nào khác (màn Bánh 3D) */
+    fun wordsOnly(f: CustomForm): String? = f.note?.takeIf { it.isNotBlank() && f == CustomForm(note = it) }
+
     fun of(f: CustomForm): String {
+        // Chỉ có lời tả: theo đúng lời khách, không tự thêm màu, tầng hay cốt bánh mặc định
+        wordsOnly(f)?.let { return "Photorealistic product photo of one celebration cake: $it. " +
+            "Handmade cream cake on a plain round board, soft natural light, plain light background, 45-degree view showing the whole cake, centered, no people, no extra text, high detail." }
         val tiers = (f.tiers ?: 0) + 1
         val size = ShopConfig.customSizes[(f.size ?: 1).coerceIn(0, ShopConfig.customSizes.lastIndex)].first
         val color = colorsEn[(f.color ?: 1).coerceIn(0, colorsEn.lastIndex)]

@@ -38,9 +38,8 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import vn.nguyenbao.bakery.R
-import vn.nguyenbao.bakery.ui.components.OutlineButton
 import vn.nguyenbao.bakery.ui.components.PrimaryButton
-import vn.nguyenbao.bakery.ui.components.SectionCard
+import vn.nguyenbao.bakery.ui.components.TextLink
 import vn.nguyenbao.bakery.ui.components.TopNav
 import vn.nguyenbao.bakery.ui.theme.Bakery
 
@@ -103,9 +102,7 @@ private fun ShopCakePhoto.uri(packageName: String): Uri =
 internal fun ShopCakeGalleryEntry(vm: CustomOrderViewModel) {
     val resolver = LocalContext.current.contentResolver
     var visible by rememberSaveable { mutableStateOf(false) }
-    SectionCard("Mẫu bánh") {
-        OutlineButton("Xem ${shopCakePhotos.size} mẫu bánh", { visible = true }, Modifier.fillMaxWidth())
-    }
+    TextLink("Xem ${shopCakePhotos.size} mẫu bánh", { visible = true })
     if (visible) {
         ShopCakeGallery(onDismiss = { visible = false }) { uri ->
             vm.pickPhoto(uri, resolver)

@@ -152,6 +152,7 @@ class GeminiAdvisor(private val fallback: MenuAdvisor = MenuAdvisor()) : Advisor
             Hội thoại gần đây:
             ${history.takeLast(10).joinToString("\n") { (if (it.fromUser) "Khách: " else "Trợ lý: ") + it.text }}
             Khách vừa nói: $userText
+            Ghi xong câu này, câu hỏi tiếp theo phải hỏi đúng mục còn thiếu ĐẦU TIÊN theo thứ tự trên, vì phiếu trước mặt khách đang chỉ vào mục đó. Viết "cỡ", không viết "size".
         """.trimIndent()
         return try {
             val raw = withTimeout(20_000) { agentModel.generateContent(prompt).text }.orEmpty().nfc()
@@ -175,7 +176,7 @@ class GeminiAdvisor(private val fallback: MenuAdvisor = MenuAdvisor()) : Advisor
             val merged = form.merge(update)
             val quick = j.optJSONArray("quickReplies")?.let { arr -> (0 until arr.length()).map { arr.optString(it).take(30) }.filter { it.isNotBlank() } }.orEmpty().take(4)
             val text = j.optString("reply").trim().take(500).ifBlank { fallback.agentStep(userText, form, lastAsked).text }
-            CustomAgentReply(text, merged, if (merged.ready) emptyList() else quick, sourceName)
+            CustomAgentReply(text, merged, if (merged.ready) emptyList() else quick, sourceName, j.optString("asking").takeIf { it in merged.missing() })
         } catch (e: Exception) {
             Log.w(TAG, "Gemini lỗi ở agent đặt bánh, dùng luật dự phòng", e)
             fallback.agentStep(userText, form, lastAsked)
@@ -232,9 +233,24 @@ class GeminiAdvisor(private val fallback: MenuAdvisor = MenuAdvisor()) : Advisor
         )
     }
 
+    private val wordsModel by lazy {
+        Firebase.ai(backend = GenerativeBackend.googleAI()).generativeModel(MODEL, generationConfig { temperature = 0.1f; responseMimeType = "application/json" })
+    }
+
+    /** Bộ tạo ảnh không hiểu tiếng Việt: đổi lời tả sang tiếng Anh, giữ đủ chi tiết khách nêu. Không đổi được thì dùng nguyên văn. */
+    private suspend fun inEnglish(words: String): String = try {
+        val raw = withTimeout(15_000) { wordsModel.generateContent("""
+            Translate this Vietnamese cake description (it may lack accents) into one short English phrase for an image generator.
+            Put the number of tiers and the main colour first. Keep every detail given, add nothing. Text to be written on the cake stays in Vietnamese inside quotes.
+            If a detail is not about a cake, leave it out. Reply as JSON {"en": "..."}.
+            Description: ${JSONObject.quote(words)}
+        """.trimIndent()).text }.orEmpty()
+        JSONObject(raw.trim().removePrefix("```json").removeSuffix("```").trim()).getString("en").take(400).ifBlank { words }
+    } catch (e: Exception) { Log.w(TAG, "Chưa đổi được lời tả sang tiếng Anh", e); words }
+
     /** Gemini tạo ảnh (đẹp nhất, cần gói Blaze); chưa bật thì tự dùng bản tạo ảnh miễn phí. */
     override suspend fun generateCakeImage(form: CustomForm): Result<Bitmap> {
-        val prompt = CakeImagePrompt.of(form)
+        val prompt = CakeImagePrompt.of(CakeImagePrompt.wordsOnly(form)?.let { form.copy(note = inEnglish(it)) } ?: form)
         return try {
             val res = withTimeout(60_000) { imageModel.generateContent(prompt) }
             val img = res.candidates.firstOrNull()?.content?.parts?.filterIsInstance<ImagePart>()?.firstOrNull()?.image
@@ -307,10 +323,10 @@ class GeminiAdvisor(private val fallback: MenuAdvisor = MenuAdvisor()) : Advisor
                         Nhiệm vụ: trò chuyện để điền đủ phiếu đặt bánh. Mỗi lượt cập nhật các mục khách vừa nói (kể cả suy ra hợp lý, ví dụ 20 người thì size 24cm), rồi hỏi MỘT mục bắt buộc còn thiếu tiếp theo.
             Có thể gợi ý nhẹ (ví dụ mừng thọ hợp tông vàng hoặc đỏ, sinh nhật bé hợp màu pastel) nhưng không tự chốt thay khách những mục khách chưa đồng ý, trừ khi suy ra rõ ràng.
             Không báo giá cụ thể, nói người của tiệm sẽ trao đổi thêm rồi gửi phiếu chốt có giá từng khoản. Không nhận đơn ngoài các ngày/giờ có trong danh sách.
-            Khi phiếu đã đủ, tóm tắt ngắn và mời khách bấm nút "Gửi yêu cầu" bên dưới. Bạn không tự gửi đơn.
-            occasion: dịp dùng bánh. people: số người ăn, ví dụ "10 người". allergy: chất cần tránh, khách nói không ai dị ứng thì ghi "Không có"; chưa hỏi thì để null và phải hỏi.
+            Khi phiếu đã đủ, tóm tắt ngắn và mời khách bấm nút "Gửi phiếu cho tiệm" ngay trên phiếu. Bạn không tự gửi đơn.
+            occasion: dịp dùng bánh. people: số người ăn, ví dụ "10 người". allergy: chất cần tránh, khách nói không ai dị ứng thì ghi "Không có"; khách chưa nói thì để null, tới lượt mới hỏi (gần cuối).
             Câu hỏi ngoài việc đặt bánh thì trả lời ngắn rồi quay lại phiếu.
-            Chỉ trả về JSON: {"reply":"...","form":{"size":null,"tiers":null,"base":null,"filling":null,"color":null,"cakeText":null,"date":null,"time":null,"delivery":null,"address":null,"budget":null,"note":null,"occasion":null,"people":null,"allergy":null,"contact":null},"quickReplies":["..."]}
+            Chỉ trả về JSON: {"reply":"...","asking":"tên mục reply đang hỏi, ví dụ base","form":{"size":null,"tiers":null,"base":null,"filling":null,"color":null,"cakeText":null,"date":null,"time":null,"delivery":null,"address":null,"budget":null,"note":null,"occasion":null,"people":null,"allergy":null,"contact":null},"quickReplies":["..."]}
             Trong form chỉ ghi các mục cần đặt giá trị mới (chỉ số hoặc chuỗi), mục không đổi để null. quickReplies: tối đa 4 câu trả lời ngắn khách có thể bấm cho câu hỏi tiếp theo.
         """.trimIndent()
         private val SHOP_PROMPT = """

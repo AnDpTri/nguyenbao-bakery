@@ -57,7 +57,7 @@ class MenuAdvisor : AdvisorRepository {
         if ("gio" in t.split(' ') || "mo cua" in t) return msg(
             "Tiệm mở cửa ${Shop.settings.openHours} mỗi ngày. Bánh đặt riêng cần đặt trước ít nhất ${ShopConfig.CUSTOM_LEAD_DAYS} ngày.")
         if ("dat" in t && ("rieng" in t || "yeu cau" in t || "thiet ke" in t)) return msg(
-            "Bạn vào mục Đặt riêng và mô tả chiếc bánh mong muốn, người của tiệm sẽ trao đổi với bạn trong giờ mở cửa.", custom = true)
+            "Bạn bấm Đặt bánh riêng ngay bên dưới và mô tả chiếc bánh mong muốn, người của tiệm sẽ trao đổi với bạn trong giờ mở cửa.", custom = true)
 
         val budget = AdvisorGuards.maxBudget(question)
         val people = Regex("""(\d+)\s*(nguoi|ng\b)""").find(t)?.groupValues?.get(1)?.toIntOrNull()
@@ -87,7 +87,7 @@ class MenuAdvisor : AdvisorRepository {
             l.filterNot { it.needsTalk }.takeIf { it.isNotEmpty() && people == null && hits.isEmpty() && "kem" !in catHits } ?: l }
 
         if (list.isEmpty()) return msg(
-            "Hiện tủ bánh chưa có mẫu đúng ý bạn. Bạn có thể nới tầm giá, hoặc vào Đặt riêng để tiệm làm theo yêu cầu.", custom = true)
+            "Hiện tủ bánh chưa có mẫu đúng ý bạn. Bạn có thể nới tầm giá, hoặc bấm Đặt bánh riêng ngay bên dưới để tiệm làm theo yêu cầu.", custom = true)
 
         val ranked = list.sortedWith(compareByDescending<Product> { it.sized }.thenByDescending { it.bestSeller })
         val picks = ranked.take(2)
@@ -186,7 +186,7 @@ class MenuAdvisor : AdvisorRepository {
         val (question, quick) = questionFor(next, dateLabels)
         val ack = if (merged != form) "Em đã ghi lại. " else ""
         return CustomAgentReply(
-            text = if (next == null) "Phiếu đã đủ thông tin. Bạn xem lại phía trên, nếu ổn thì bấm \"Gửi yêu cầu\". Người của tiệm sẽ trao đổi thêm rồi gửi phiếu chốt."
+            text = if (next == null) "Phiếu đã đủ thông tin. Bạn chạm vào phiếu xem lại, nếu ổn thì bấm \"Gửi phiếu cho tiệm\". Người của tiệm sẽ trao đổi thêm rồi gửi phiếu chốt."
                    else ack + question,
             form = merged, quickReplies = quick, source = sourceName,
         )

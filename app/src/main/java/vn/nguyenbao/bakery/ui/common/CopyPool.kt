@@ -57,7 +57,7 @@ object CopyPool {
     )
     val agentGreeting = listOf(
         "Chào bạn, em ghi nhận yêu cầu đặt bánh riêng của tiệm Nguyên Bảo. Bạn cho em biết dịp dùng, số người ăn và kiểu bánh mong muốn, người của tiệm sẽ trao đổi thêm trong giờ mở cửa ạ.",
-        "Chào bạn, bạn có thể xem trước ảnh và mô hình 3D chiếc bánh ngay tại đây trước khi gửi. Trước hết, bánh dành cho dịp nào và bạn hình dung ra sao ạ?",
+        "Chào bạn, có ảnh mẫu thì bạn gửi ngay tại đây, em kẹp vào phiếu cho tiệm xem. Trước hết, bánh dành cho dịp nào và bạn hình dung ra sao ạ?",
         "Chào bạn, bạn chỉ cần cho em biết dịp, số người ăn và kiểu bánh dự kiến. Em tổng hợp lại để người của tiệm trao đổi với bạn trong giờ mở cửa ạ.",
         "Chào bạn, bánh đặt riêng được làm đúng theo phiếu bạn duyệt. Bạn cho em biết số người ăn và mô tả sơ bộ để em ghi đủ thông tin ạ.",
         "Chào bạn, tiệm sẽ xem yêu cầu và trao đổi với bạn trong giờ mở cửa. Bạn cho em biết dịp dùng, cỡ bánh và kiểu dáng mong muốn ạ.",

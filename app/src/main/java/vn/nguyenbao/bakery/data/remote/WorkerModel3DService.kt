@@ -28,6 +28,8 @@ class WorkerModel3DService(
     private val base = baseUrl.trimEnd('/')
     override val available = true
 
+    override suspend fun trial(): Boolean = call("/check") { JSONObject(it.text()).optBoolean("testMode") }.getOrDefault(false)
+
     override suspend fun start(image: Bitmap): Result<String> = call("/start", { con ->
         // Thu về tối đa 1024px, JPEG 90: đủ nét cho Tripo, gọn để gửi
         val scale = minOf(1f, 1024f / maxOf(image.width, image.height))

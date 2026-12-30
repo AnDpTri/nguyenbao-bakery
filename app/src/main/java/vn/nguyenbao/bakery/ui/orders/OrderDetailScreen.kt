@@ -57,6 +57,7 @@ import vn.nguyenbao.bakery.domain.model.OrderStatus
 import vn.nguyenbao.bakery.domain.model.Shop
 import vn.nguyenbao.bakery.domain.model.Side
 import vn.nguyenbao.bakery.domain.model.vnd
+import vn.nguyenbao.bakery.ui.contact.holdToCopy
 import vn.nguyenbao.bakery.ui.common.appViewModel
 import vn.nguyenbao.bakery.ui.components.BIcon
 import vn.nguyenbao.bakery.ui.components.BakeryCard
@@ -423,7 +424,7 @@ private fun LogRow(e: LogEntry, me: Side, myUid: String) {
     if (e.type == LogType.MESSAGE) {
         Column(Modifier.fillMaxWidth(), horizontalAlignment = if (own) Alignment.End else Alignment.Start) {
             Text(e.text, style = Bakery.type.body, color = if (own) c.onPrimary else c.text,
-                modifier = Modifier.widthIn(max = 280.dp).clip(RoundedCornerShape(14.dp)).background(if (own) c.primary else if (LocalPlain.current) c.soft else c.surface).padding(horizontal = 12.dp, vertical = 8.dp))
+                modifier = Modifier.widthIn(max = 280.dp).clip(RoundedCornerShape(14.dp)).background(if (own) c.primary else if (LocalPlain.current) c.soft else c.surface).holdToCopy(e.text).padding(horizontal = 12.dp, vertical = 8.dp))
             Text("$who, ${TimeUtil.receiveLabel(e.at)}", style = Bakery.type.muted.copy(fontSize = 11.5.sp), color = c.muted, modifier = Modifier.padding(top = 2.dp))
         }
         return
