@@ -1,29 +1,7 @@
-@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
 package vn.nguyenbao.bakery.ui.orders
 
-import vn.nguyenbao.bakery.ui.theme.LocalPlain
-import vn.nguyenbao.bakery.domain.model.LogType
-import vn.nguyenbao.bakery.domain.model.Side
-import vn.nguyenbao.bakery.domain.model.OrderFlow
-import vn.nguyenbao.bakery.R
-import vn.nguyenbao.bakery.domain.model.DeliveryMethod
-import vn.nguyenbao.bakery.domain.model.PaymentMethod
-
-import androidx.compose.runtime.remember
-
-import androidx.compose.foundation.layout.FlowRow
-
-import vn.nguyenbao.bakery.domain.model.Shop
-import vn.nguyenbao.bakery.ui.components.SoftButton
-
-import vn.nguyenbao.bakery.domain.model.ShopConfig
-
-import androidx.compose.ui.platform.LocalContext
-
-import android.net.Uri
-
 import android.content.Intent
-
+import android.net.Uri
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -36,12 +14,10 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -49,55 +25,49 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewModelScope
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
+import vn.nguyenbao.bakery.R
+import vn.nguyenbao.bakery.domain.model.DeliveryMethod
+import vn.nguyenbao.bakery.domain.model.LogType
 import vn.nguyenbao.bakery.domain.model.Order
+import vn.nguyenbao.bakery.domain.model.OrderFlow
 import vn.nguyenbao.bakery.domain.model.OrderStatus
+import vn.nguyenbao.bakery.domain.model.Shop
+import vn.nguyenbao.bakery.domain.model.Side
 import vn.nguyenbao.bakery.domain.model.vnd
-import vn.nguyenbao.bakery.domain.repository.AuthRepository
-import vn.nguyenbao.bakery.domain.repository.OrderRepository
-import vn.nguyenbao.bakery.ui.common.UiMessages
 import vn.nguyenbao.bakery.ui.common.appViewModel
 import vn.nguyenbao.bakery.ui.components.BIcon
-import vn.nguyenbao.bakery.ui.components.BakeryCard
-import vn.nguyenbao.bakery.ui.components.Divider
+import vn.nguyenbao.bakery.ui.components.CakeThumb
 import vn.nguyenbao.bakery.ui.components.Ellipsis
-import vn.nguyenbao.bakery.ui.components.EmptyState
 import vn.nguyenbao.bakery.ui.components.Ico
-import vn.nguyenbao.bakery.ui.components.KeyValue
-import vn.nguyenbao.bakery.ui.components.OutlineButton
+import vn.nguyenbao.bakery.ui.components.PhotoEmpty
 import vn.nguyenbao.bakery.ui.components.Price
-import vn.nguyenbao.bakery.ui.components.PrimaryButton
-import vn.nguyenbao.bakery.ui.components.StatusBadge
+import vn.nguyenbao.bakery.ui.components.Progress
+import vn.nguyenbao.bakery.ui.components.Segments
 import vn.nguyenbao.bakery.ui.components.TextLink
-import vn.nguyenbao.bakery.ui.components.Thumb
+import vn.nguyenbao.bakery.ui.components.TicketButton
 import vn.nguyenbao.bakery.ui.components.TopNav
-import vn.nguyenbao.bakery.ui.components.UnderlineTabs
 import vn.nguyenbao.bakery.ui.components.appearIn
+import vn.nguyenbao.bakery.ui.components.ticketInk
 import vn.nguyenbao.bakery.ui.theme.Bakery
+import vn.nguyenbao.bakery.ui.theme.LocalPlain
 import vn.nguyenbao.bakery.util.TimeUtil
 
 /** Đơn của tôi: mỗi thẻ nói đang chờ ai và việc của khách; chạm vào thẻ để mở trang đơn. */
 @Composable
-fun OrdersScreen(contentPadding: PaddingValues, onMessage: (String) -> Unit, onOpen: (String, Boolean) -> Unit, onReordered: () -> Unit = {}) {
+fun OrdersScreen(contentPadding: PaddingValues, onMessage: (String) -> Unit, onOpen: (String, Boolean) -> Unit, onReordered: () -> Unit = {}, onBrowse: () -> Unit = {}, onContact: () -> Unit = {}) {
     val vm = appViewModel { OrdersViewModel(it.auth, it.orders, it.cart, it.reviews) }
     val reviewed by vm.reviewed.collectAsStateWithLifecycle()
     val all by vm.list.collectAsStateWithLifecycle()
@@ -111,11 +81,14 @@ fun OrdersScreen(contentPadding: PaddingValues, onMessage: (String) -> Unit, onO
 
     Column(Modifier.fillMaxSize().background(c.background)) {
         TopNav("Đơn của tôi", modifier = Modifier.padding(top = contentPadding.calculateTopPadding()))
-        Spacer(Modifier.height(10.dp))
-        UnderlineTabs(listOf("Đang xử lý (${active.size})", "Đã xong (${past.size})"), vm.tab, { vm.tab = it }, Modifier.padding(horizontal = 18.dp))
-        if (shown.isEmpty()) { EmptyState(Ico.Receipt, if (vm.tab == 0) "Chưa có đơn đang xử lý.\nBạn chọn bánh ở Trang chủ, hoặc vào Liên hệ để trao đổi với tiệm." else "Chưa có đơn đã xong"); return }
+        Segments(listOf("Đang làm ${active.size}", "Đã xong ${past.size}"), vm.tab, { vm.tab = it }, Modifier.padding(start = 18.dp, end = 18.dp, top = 18.dp))
+        if (shown.isEmpty()) {
+            if (vm.tab == 0) PhotoEmpty("mango", "Chưa có bánh nào đang làm", "Chọn một chiếc trong tủ, hoặc kể cho tiệm chiếc bánh bạn đang nghĩ tới.", "Xem tủ bánh", onBrowse, "Nhắn cho tiệm", onContact)
+            else PhotoEmpty("couple", "Chưa có đơn nào xong", "Bánh đã nhận sẽ nằm ở đây để bạn đặt lại chỉ với một chạm.", "Xem tủ bánh", onBrowse)
+            return
+        }
         LazyColumn(contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 14.dp, bottom = contentPadding.calculateBottomPadding() + 16.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            verticalArrangement = Arrangement.spacedBy(12.dp)) {
             itemsIndexed(shown, key = { _, o -> o.id }) { i, o ->
                 Box(Modifier.appearIn(i)) {
                     OrderCard(o, { onOpen(o.id, it) }, { vm.reorder(o, onReordered) }, o.id in reviewed) { st, cm -> vm.review(o, st, cm) }
@@ -132,39 +105,41 @@ private fun OrderCard(o: Order, onOpen: (Boolean) -> Unit, onReorder: () -> Unit
     var reviewing by remember { mutableStateOf(false) }
     if (reviewing) ReviewDialog(o, { reviewing = false }) { st, cm -> reviewing = false; onReview(st, cm) }
     val turn = OrderFlow.turn(o, TimeUtil.now())
-    BakeryCard(onClick = { onOpen(false) }) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-            Thumb(o.imageKey, 52.dp)
-            Column(Modifier.weight(1f).padding(horizontal = 10.dp)) {
-                Text("#${o.id}", style = Bakery.type.title, maxLines = 1)
-                Text((if (o.isCustom) "Đặt riêng, nhận " else "Nhận ") + TimeUtil.receiveLabel(o.receiveAt) + ", " + o.delivery.label.lowercase(),
-                    style = Bakery.type.muted, color = c.muted)
+    val ink = ticketInk()
+    val how = o.delivery.label.lowercase()
+    val mine = turn.waitingOn == Side.CUSTOMER
+    Column(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(c.surface).clickable { onOpen(false) }.padding(start = 14.dp, end = 14.dp, top = 14.dp, bottom = 8.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            CakeThumb(o.imageKey, o.photoUrl, faded = o.status == OrderStatus.CANCELLED)
+            Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                Text(o.cakeName, style = Bakery.type.title.copy(fontSize = 15.5.sp))
+                Text(if (o.status.isActive) TimeUtil.receiveLabel(o.receiveAt).replace(" · ", ", ") + ", " + how else (if (o.status == OrderStatus.CANCELLED) "Đã hủy" else "Đã nhận") + ", đơn ${o.id}", style = Bakery.type.body, color = c.muted)
             }
-            StatusBadge(o.status, o.needsQuote)
+            if (o.total > 0) Price(o.total, 15f)
         }
-        Text(o.summary, style = Bakery.type.body.copy(fontSize = 13.5.sp), modifier = Modifier.padding(top = 10.dp, bottom = 4.dp))
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            Text(when { o.total <= 0 -> o.custom?.budget?.let { "Ngân sách $it" } ?: "Tiệm báo giá sau khi trao đổi"; o.received > 0 && o.status.isActive -> "Đã trả ${o.received.vnd()}, còn ${o.due.vnd()}"; else -> "Tổng tiền" },
-                style = Bakery.type.muted, color = c.muted, modifier = Modifier.weight(1f))
-            if (o.total > 0) Price(o.total) else Text("Chưa chốt", style = Bakery.type.price, color = c.accentInk)
-        }
-        if (o.status.isActive || turn.waitingOn != null) Text(turn.forCustomer, style = Bakery.type.body,
-            color = if (turn.waitingOn == Side.CUSTOMER) c.accentInk else c.muted, modifier = Modifier.padding(top = 6.dp))
-        if (o.status == OrderStatus.CANCELLED && o.cancelReason.isNotBlank())
-            Text("Lý do: ${o.cancelReason}", style = Bakery.type.muted, color = c.bad, modifier = Modifier.padding(top = 6.dp))
-        o.log.lastOrNull()?.takeIf { it.type == LogType.MESSAGE && it.side == Side.SHOP }?.let {
-            Text("Tiệm nhắn: “${it.text}”", style = Bakery.type.body, maxLines = 2, modifier = Modifier.padding(top = 6.dp))
-        }
-        customerMain(o)?.let { (label, _) -> PrimaryButton(label, { onOpen(true) }, Modifier.fillMaxWidth().padding(top = 10.dp), small = true) }
-        // Hỏi nhanh tiệm về đơn: gọi điện hoặc nhắn Zalo (mở app gọi/Zalo của máy)
-        FlowRow(Modifier.padding(top = 10.dp), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column {
             if (o.status.isActive) {
-                SoftButton("Gọi tiệm", { ctx.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${Shop.settings.phone}"))) }, icon = Ico.Phone)
-                SoftButton("Nhắn Zalo", { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://zalo.me/${Shop.settings.phone.filter(Char::isDigit)}"))) }, icon = Ico.Chat)
+                Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(o.stage, style = Bakery.type.title, color = if (mine) ink else c.text, modifier = Modifier.weight(1f))
+                    if (o.total <= 0) Text("Chưa chốt giá", style = Bakery.type.muted, color = c.muted)
+                }
+                Progress(o.progress, o.stage)
             }
-            if (o.status == OrderStatus.DONE && !reviewed && !o.isCustom) SoftButton("Đánh giá bánh", { reviewing = true }, icon = Ico.Star)
-            // Đơn bánh có sẵn đã xong hoặc đã huỷ: một chạm đặt lại y như cũ
-            if (!o.isCustom && o.lines.isNotEmpty() && !o.status.isActive) SoftButton("Đặt lại", onReorder, icon = Ico.Cart)
+            if (o.status.isActive || turn.waitingOn != null) Text(turn.forCustomer, style = Bakery.type.body, color = c.muted, modifier = Modifier.padding(top = 8.dp))
+            if (o.received > 0 && o.status.isActive) Text("Đã trả ${o.received.vnd()}, còn ${o.due.vnd()}. Đơn ${o.id}", style = Bakery.type.muted, color = c.muted, modifier = Modifier.padding(top = 2.dp))
+            else if (o.status.isActive) Text("Đơn ${o.id}" + (o.custom?.budget?.takeIf { o.total <= 0 }?.let { ", ngân sách $it" } ?: ""), style = Bakery.type.muted, color = c.muted, modifier = Modifier.padding(top = 2.dp))
+            if (o.status == OrderStatus.CANCELLED && o.cancelReason.isNotBlank()) Text("Lý do: ${o.cancelReason}", style = Bakery.type.body, color = c.muted, modifier = Modifier.padding(top = 8.dp))
+            o.log.lastOrNull()?.takeIf { it.type == LogType.MESSAGE && it.side == Side.SHOP }?.let { Text("Tiệm nhắn: “${it.text}”", style = Bakery.type.body, maxLines = 2, modifier = Modifier.padding(top = 6.dp)) }
+            customerMain(o)?.let { (label, _) -> TicketButton(label, { onOpen(true) }, Modifier.padding(top = 12.dp)) }
+            Row(Modifier.fillMaxWidth().padding(top = 6.dp), horizontalArrangement = Arrangement.spacedBy(22.dp)) {
+                if (o.status.isActive) {
+                    TextLink("Gọi tiệm", { ctx.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${Shop.settings.phone}"))) })
+                    TextLink("Nhắn Zalo", { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://zalo.me/${Shop.settings.phone.filter(Char::isDigit)}"))) })
+                }
+                if (o.status == OrderStatus.DONE && !reviewed && !o.isCustom) TextLink("Đánh giá bánh", { reviewing = true })
+                // Đơn bánh có sẵn đã xong hoặc đã huỷ: một chạm đặt lại y như cũ
+                if (!o.isCustom && o.lines.isNotEmpty() && !o.status.isActive) TextLink("Đặt lại", onReorder)
+            }
         }
     }
 }

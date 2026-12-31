@@ -31,12 +31,12 @@ import vn.nguyenbao.bakery.ui.theme.Bakery
 @Composable
 fun ShopIdentityCard() {
     val s = Shop.settings
-    fun String.orMissing() = ifBlank { "Tiệm chưa cung cấp" }
     BakeryCard {
         Text("Nguyên Bảo Bakery", style = Bakery.type.title, modifier = Modifier.padding(bottom = 6.dp))
-        listOf("Tên đăng ký" to s.legalName.orMissing(), "Người đại diện" to s.ownerName.orMissing(), "Mã số hộ kinh doanh / thuế" to s.businessNo.orMissing(),
-            "An toàn thực phẩm" to s.foodCert.orMissing(), "Địa chỉ" to s.address, "Điện thoại" to s.phone, "Email" to s.email.orMissing(), "Giờ mở cửa" to s.openHours)
-            .forEach { (k, v) -> KeyValue(k, v, Modifier.padding(vertical = 2.dp)) }
+        listOf("Tên đăng ký" to s.legalName, "Người đại diện" to s.ownerName, "Mã số hộ kinh doanh / thuế" to s.businessNo,
+            "An toàn thực phẩm" to s.foodCert, "Địa chỉ" to s.address, "Điện thoại" to s.phone, "Email" to s.email, "Giờ mở cửa" to s.openHours)
+            // Mục tiệm chưa điền thì chưa hiện, điền ở Quản trị > Cửa hàng là tự có
+            .filter { it.second.isNotBlank() }.forEach { (k, v) -> KeyValue(k, v, Modifier.padding(vertical = 2.dp)) }
         Text("Ứng dụng này là sản phẩm của đồ án tốt nghiệp.", style = Bakery.type.muted, color = Bakery.colors.muted, modifier = Modifier.padding(top = 8.dp))
     }
 }

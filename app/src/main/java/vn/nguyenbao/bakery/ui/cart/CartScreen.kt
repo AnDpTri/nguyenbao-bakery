@@ -1,36 +1,15 @@
 package vn.nguyenbao.bakery.ui.cart
 
-import vn.nguyenbao.bakery.ui.components.PriceLabel
-import vn.nguyenbao.bakery.domain.model.needsTalk
-import vn.nguyenbao.bakery.domain.model.ASK_PRICE
-import vn.nguyenbao.bakery.ui.components.SectionCard
-import vn.nguyenbao.bakery.ui.orders.BriefForm
-import androidx.compose.runtime.saveable.rememberSaveable
-import vn.nguyenbao.bakery.ui.orders.FormDialog
-import vn.nguyenbao.bakery.domain.model.Shop
-import vn.nguyenbao.bakery.ui.components.Chip
-
-import androidx.compose.ui.text.input.KeyboardType
-
-import androidx.compose.material3.Checkbox
-
-import androidx.compose.foundation.rememberScrollState
-
-import androidx.compose.foundation.horizontalScroll
-
-import androidx.compose.ui.draw.alpha
-import vn.nguyenbao.bakery.ui.promo.actionColor
-import vn.nguyenbao.bakery.ui.promo.style
-import vn.nguyenbao.bakery.ui.promo.VoucherAction
-import vn.nguyenbao.bakery.ui.promo.VoucherCard
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -42,68 +21,68 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewModelScope
-import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.launch
-import vn.nguyenbao.bakery.data.local.CartRepository
+import vn.nguyenbao.bakery.domain.model.ASK_PRICE
 import vn.nguyenbao.bakery.domain.model.CartItem
 import vn.nguyenbao.bakery.domain.model.DeliveryMethod
-import vn.nguyenbao.bakery.domain.model.OrderLine
 import vn.nguyenbao.bakery.domain.model.PaymentMethod
 import vn.nguyenbao.bakery.domain.model.Pricing
 import vn.nguyenbao.bakery.domain.model.Product
 import vn.nguyenbao.bakery.domain.model.Promos
+import vn.nguyenbao.bakery.domain.model.Shop
 import vn.nguyenbao.bakery.domain.model.ShopConfig
 import vn.nguyenbao.bakery.domain.model.Voucher
+import vn.nguyenbao.bakery.domain.model.needsTalk
 import vn.nguyenbao.bakery.domain.model.vnd
-import vn.nguyenbao.bakery.domain.repository.AuthRepository
-import vn.nguyenbao.bakery.domain.repository.CatalogRepository
-import vn.nguyenbao.bakery.domain.repository.NewOrder
-import vn.nguyenbao.bakery.domain.repository.OrderRepository
 import vn.nguyenbao.bakery.ui.common.appViewModel
 import vn.nguyenbao.bakery.ui.components.ActionBar
 import vn.nguyenbao.bakery.ui.components.BIcon
 import vn.nguyenbao.bakery.ui.components.BakeryCard
 import vn.nguyenbao.bakery.ui.components.BakeryTextField
-import vn.nguyenbao.bakery.ui.components.ChipGroup
+import vn.nguyenbao.bakery.ui.components.CakeThumb
+import vn.nguyenbao.bakery.ui.components.Chip
 import vn.nguyenbao.bakery.ui.components.Divider
-import vn.nguyenbao.bakery.ui.components.EmptyState
-import vn.nguyenbao.bakery.ui.components.FieldLabel
 import vn.nguyenbao.bakery.ui.components.Ico
 import vn.nguyenbao.bakery.ui.components.KeyValue
-import vn.nguyenbao.bakery.ui.components.OptionItem
-import vn.nguyenbao.bakery.ui.components.OptionList
+import vn.nguyenbao.bakery.ui.components.PhotoEmpty
+import vn.nguyenbao.bakery.ui.components.PickTile
 import vn.nguyenbao.bakery.ui.components.Price
+import vn.nguyenbao.bakery.ui.components.PriceLabel
 import vn.nguyenbao.bakery.ui.components.PrimaryButton
-import vn.nguyenbao.bakery.ui.components.ProductImage
+import vn.nguyenbao.bakery.ui.components.SectionCard
 import vn.nguyenbao.bakery.ui.components.Stepper
 import vn.nguyenbao.bakery.ui.components.TextLink
 import vn.nguyenbao.bakery.ui.components.TopNav
 import vn.nguyenbao.bakery.ui.components.appearIn
+import vn.nguyenbao.bakery.ui.orders.BriefForm
+import vn.nguyenbao.bakery.ui.orders.FormDialog
+import vn.nguyenbao.bakery.ui.promo.VoucherAction
+import vn.nguyenbao.bakery.ui.promo.VoucherCard
+import vn.nguyenbao.bakery.ui.promo.actionColor
+import vn.nguyenbao.bakery.ui.promo.style
 import vn.nguyenbao.bakery.ui.theme.Bakery
 import vn.nguyenbao.bakery.ui.theme.BakeryShapes
 import vn.nguyenbao.bakery.util.TimeUtil
@@ -135,6 +114,7 @@ fun CartScreen(onBrowse: () -> Unit, onPlaced: (String) -> Unit, onPolicy: (Stri
     val total = bill.total
     val asks = vm.asks(lines)
     var pickVoucher by remember { mutableStateOf(false) }
+    var editing by rememberSaveable { mutableStateOf(vm.address.isBlank()) }
     // Giữ qua lúc khách mở chính sách rồi quay lại
     var review by rememberSaveable { mutableStateOf(false) }
     if (review && lines.isNotEmpty()) ReviewOrderDialog(vm, lines, bill, onPolicy, { review = false }) { vm.checkout(lines) { id -> review = false; onPlaced(id) } }
@@ -143,10 +123,10 @@ fun CartScreen(onBrowse: () -> Unit, onPlaced: (String) -> Unit, onPolicy: (Stri
     Column(Modifier.fillMaxSize().background(c.background)) {
         TopNav("Giỏ hàng", modifier = Modifier.padding(top = contentPadding.calculateTopPadding()), trailing = { Text("${lines.sumOf { it.item.quantity }} món", style = Bakery.type.muted, color = c.muted) })
         if (lines.isEmpty()) {
-            EmptyState(Ico.Cart, "Giỏ hàng đang trống", "Xem thực đơn", onBrowse)
+            PhotoEmpty("brioche", "Giỏ hàng còn trống", "Bánh mì, bánh mặn đặt sớm nhất trước 2 giờ là có.", "Xem tủ bánh", onBrowse)
             return
         }
-        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 18.dp, end = 18.dp, bottom = 16.dp),
+        LazyColumn(Modifier.weight(1f), contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 18.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)) {
             if (asks) item {
                 BakeryCard(background = c.accentSoft) {
@@ -160,13 +140,18 @@ fun CartScreen(onBrowse: () -> Unit, onPlaced: (String) -> Unit, onPolicy: (Stri
                 Box(Modifier.appearIn(i)) { CartRow(l, { vm.changeQty(l.item.key, it) }, { vm.remove(l.item.key) }) }
             }
             item {
-                FieldLabel("Hình thức nhận")
-                OptionList(listOf(
-                    OptionItem(DeliveryMethod.SHIP.name, "Giao tận nơi", "Nội thành Thái Nguyên · miễn phí từ ${Shop.settings.freeShipFrom.vnd()}",
-                        if (sub >= Shop.settings.freeShipFrom) "Miễn phí" else Shop.settings.shippingFee.vnd(), Ico.Truck),
-                    OptionItem(DeliveryMethod.PICKUP.name, "Nhận tại tiệm", Shop.settings.address, "Miễn phí", Ico.Store),
-                ), vm.delivery.name) { vm.delivery = DeliveryMethod.valueOf(it) }
-                if (vm.delivery == DeliveryMethod.SHIP) {
+                Heading("Nhận bánh thế nào?")
+                Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    PickTile(Ico.Truck, "Giao tận nơi", if (sub >= Shop.settings.freeShipFrom) "Miễn phí" else Shop.settings.shippingFee.vnd(), vm.delivery == DeliveryMethod.SHIP) { vm.delivery = DeliveryMethod.SHIP }
+                    PickTile(Ico.Store, "Tới tiệm lấy", "Miễn phí", vm.delivery == DeliveryMethod.PICKUP) { vm.delivery = DeliveryMethod.PICKUP }
+                }
+                if (vm.delivery == DeliveryMethod.PICKUP) Text(Shop.settings.address, style = Bakery.type.body, color = c.muted, modifier = Modifier.padding(top = 10.dp))
+                // Đã có địa chỉ thì gọn một dòng, bấm Đổi mới mở ô nhập
+                if (vm.delivery == DeliveryMethod.SHIP && !editing && vm.address.isNotBlank()) Row(Modifier.fillMaxWidth().padding(top = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    BIcon(Ico.Truck, size = 20.dp, tint = c.accentInk)
+                    Text(vm.address, style = Bakery.type.title, modifier = Modifier.weight(1f).padding(horizontal = 12.dp))
+                    TextLink("Đổi", { editing = true })
+                } else if (vm.delivery == DeliveryMethod.SHIP) {
                     // Địa chỉ đã lưu: chạm để điền; gõ địa chỉ mới thì có thể lưu luôn vào sổ
                     val saved = vm.savedAddresses
                     if (saved.isNotEmpty()) Row(Modifier.padding(top = 10.dp).horizontalScroll(rememberScrollState()),
@@ -189,19 +174,18 @@ fun CartScreen(onBrowse: () -> Unit, onPlaced: (String) -> Unit, onPolicy: (Stri
                 }
             }
             item {
-                FieldLabel("Thời gian nhận")
-                ChipGroup(vm.slots.map(TimeUtil::receiveLabel), vm.slot, { vm.slot = it })
+                Heading("Lúc nào?")
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) { vm.slots.forEachIndexed { i, t -> Chip(TimeUtil.receiveLabel(t).replace(" · ", ", "), i == vm.slot, { vm.slot = i }) } }
                 Text((if (vm.leadHours > 2) "Giỏ có món cần đặt trước ${vm.leadHours} giờ. " else "") + if (asks) "Giờ này sẽ được chốt trong phiếu." else "Giờ nhận chắc chắn sau khi tiệm xác nhận đơn.", style = Bakery.type.muted.copy(fontSize = 12.sp),
                     color = Bakery.colors.muted, modifier = Modifier.padding(top = 6.dp))
             }
             if (asks) item { SectionCard("Kể cho tiệm về dịp này") { BriefForm(vm.brief) } }
             if (!asks) item {
-                FieldLabel("Thanh toán")
-                val bank = Shop.settings.canTakeDeposit
-                OptionList(listOfNotNull(
-                    OptionItem(PaymentMethod.COD.name, "Thanh toán khi nhận bánh", "Tiền mặt hoặc chuyển khoản khi nhận", icon = Ico.Wallet),
-                    OptionItem(PaymentMethod.DEPOSIT.name, "Đặt cọc 30%", "Chuyển khoản ${Pricing.deposit(total).vnd()} để tiệm giữ lịch", icon = Ico.Money).takeIf { bank },
-                ), vm.payment.name) { vm.payment = PaymentMethod.valueOf(it) }
+                Heading("Trả tiền")
+                Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    PickTile(Ico.Wallet, "Khi nhận bánh", "Tiền mặt hoặc chuyển khoản", vm.payment == PaymentMethod.COD) { vm.payment = PaymentMethod.COD }
+                    if (Shop.settings.canTakeDeposit) PickTile(Ico.Money, "Đặt cọc 30%", "${Pricing.deposit(total).vnd()} để giữ lịch", vm.payment == PaymentMethod.DEPOSIT) { vm.payment = PaymentMethod.DEPOSIT }
+                }
             }
             item { BakeryTextField(vm.note, { vm.note = it }, label = "Ghi chú", placeholder = "Ví dụ: gọi trước khi giao", maxLength = 200) }
             item {
@@ -305,26 +289,25 @@ private fun VoucherPicker(wallet: List<Voucher>, base: Long, ship: Long, current
 }
 
 @Composable
+private fun Heading(text: String) = Text(text, style = Bakery.type.h2, modifier = Modifier.padding(top = 4.dp, bottom = 10.dp).semantics { heading() })
+
+/** Một món: ảnh nhỏ để nhận ra, giá và số lượng một hàng */
+@Composable
 private fun CartRow(l: CartLine, onQty: (Int) -> Unit, onRemove: () -> Unit) {
     val c = Bakery.colors
-    BakeryCard(padding = PaddingValues(10.dp)) {
-        Row(verticalAlignment = Alignment.Top) {
-            ProductImage(l.product, Modifier.width(72.dp).height(72.dp).clip(BakeryShapes.thumb))
-            Column(Modifier.weight(1f).padding(start = 12.dp)) {
-                Row(verticalAlignment = Alignment.Top) {
-                    Text(l.product.name, style = Bakery.type.title, modifier = Modifier.weight(1f))
-                    Box(Modifier.clip(CircleShape).clickable(onClickLabel = "Xóa", onClick = onRemove).padding(4.dp)) {
-                        BIcon(Ico.Trash, size = 18.dp, tint = c.muted, contentDescription = "Xóa ${l.product.name}")
-                    }
-                }
-                Text(l.optionText + if (l.item.cakeText.isNotBlank()) " · “${l.item.cakeText}”" else "",
-                    style = Bakery.type.muted, color = c.muted, modifier = Modifier.padding(top = 2.dp, bottom = 8.dp))
-                if (!l.product.available) Text(if (l.product.visible) "Tạm hết" else "Đã ngừng bán", style = Bakery.type.label, color = c.bad, modifier = Modifier.padding(bottom = 6.dp))
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.weight(1f)) { if (l.product.needsTalk) PriceLabel(l.product, 14f) else Price(l.total) }
-                    Spacer(Modifier.width(8.dp))
-                    Stepper(l.item.quantity, { onQty(-1) }, { onQty(1) }, small = true)
-                }
+    Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(c.surface).padding(12.dp), verticalAlignment = Alignment.Top) {
+        CakeThumb(l.product.imageKey, l.product.imageUrl)
+        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+            Row(verticalAlignment = Alignment.Top) {
+                Text(l.product.name, style = Bakery.type.title, modifier = Modifier.weight(1f))
+                Box(Modifier.clip(CircleShape).clickable(onClickLabel = "Xóa", onClick = onRemove).padding(4.dp)) { BIcon(Ico.Trash, size = 17.dp, tint = c.muted, contentDescription = "Xóa ${l.product.name}") }
+            }
+            Text((if (l.product.sized || l.product.needsTalk) l.optionText.replace(" · ", ", ") else "${l.unitPrice.vnd()} một ${l.product.unit.ifBlank { "cái" }.lowercase()}") + if (l.item.cakeText.isNotBlank()) ", chữ “${l.item.cakeText}”" else "",
+                style = Bakery.type.muted, color = c.muted)
+            if (!l.product.available) Text(if (l.product.visible) "Tạm hết" else "Đã ngừng bán", style = Bakery.type.label, color = c.bad)
+            Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { if (l.product.needsTalk) PriceLabel(l.product, 15f) else Price(l.total, 15f) }
+                Stepper(l.item.quantity, { onQty(-1) }, { onQty(1) }, small = true)
             }
         }
     }

@@ -285,6 +285,7 @@ private fun CustomerApp() {
                     onOpenProduct = { id -> nav.navigate(Routes.detail(id)) }, onAsk = { id -> nav.navigate(Routes.askAbout(id)) })
             }
             // Đặt bánh riêng, hỏi trợ lý và gặp người của tiệm cùng một khung chat
+            val browse = { nav.navigate(Routes.HOME) { popUpTo(Routes.HOME) { inclusive = true } } }
             val sent = { id: String -> nav.navigate(Routes.order(id)) { popUpTo(Routes.HOME) }; show("Đã gửi yêu cầu $id, tiệm sẽ trao đổi với bạn") }
             val open = { id: String, size: Int -> nav.navigate(Routes.detail(id, size)) }
             composable(Routes.CUSTOM) { ChatScreen(order = true, onBack = { nav.popBackStack() }, onOpenProduct = open, onSubmitted = sent, onOpenOrder = { nav.navigate(Routes.order(it)) }) }
@@ -302,12 +303,13 @@ private fun CustomerApp() {
             }
             composable(Routes.ORDERS) {
                 OrdersScreen(padding, show, onOpen = { id, go -> nav.navigate(Routes.order(id, go)) },
-                    onReordered = { nav.navigate(Routes.CART) { launchSingleTop = true } })
+                    onReordered = { nav.navigate(Routes.CART) { launchSingleTop = true } }, onBrowse = browse, onContact = { nav.navigate(Routes.CHAT) })
             }
             sharedScreens(nav, show) { nav.navigate(Routes.CART) { launchSingleTop = true } }
-            composable(Routes.ACCOUNT) { AccountScreen(onBack = null, onMessage = show, onPromos = { nav.navigate(Routes.PROMOS) }, onPolicy = { nav.navigate(Routes.policy(it)) }, contentPadding = padding) }
+            composable(Routes.ACCOUNT) { AccountScreen(onBack = null, onMessage = show, onPromos = { nav.navigate(Routes.PROMOS) }, onPolicy = { nav.navigate(Routes.policy(it)) }, contentPadding = padding,
+                onOrders = { nav.navigate(Routes.ORDERS) { launchSingleTop = true } }, onPolicies = { nav.navigate(Routes.POLICIES) }) }
             composable(Routes.NOTIFICATIONS) {
-                NotificationsScreen(contentPadding = padding, onOpenOrder = { id -> nav.navigate(Routes.order(id)) { launchSingleTop = true } })
+                NotificationsScreen(contentPadding = padding, onOpenOrder = { id -> nav.navigate(Routes.order(id)) { launchSingleTop = true } }, onBrowse = browse)
             }
             composable(Routes.PROMOS) { PromoScreen(onBack = { nav.popBackStack() }, onAdvent = { nav.navigate(Routes.ADVENT) }) }
             composable(Routes.ADVENT) {

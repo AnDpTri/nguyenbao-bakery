@@ -37,12 +37,14 @@ private val LABELS = listOf("Nhà", "Công ty", "Khác")
  * Thêm, xoá, chọn làm mặc định; mọi thay đổi lưu ngay qua [onChange].
  */
 @Composable
-fun AddressBook(list: List<SavedAddress>, defaultName: String, defaultPhone: String, onChange: (List<SavedAddress>) -> Unit) {
+fun AddressBook(list: List<SavedAddress>, defaultName: String, defaultPhone: String, bare: Boolean = false, onChange: (List<SavedAddress>) -> Unit) {
     val c = Bakery.colors
     var adding by remember { mutableStateOf(false) }
-    BakeryCard {
+    // [bare]: tấm trượt đã có tiêu đề, không bọc thêm thẻ
+    val box: @Composable (@Composable () -> Unit) -> Unit = { inside -> if (bare) Column { inside() } else BakeryCard { inside() } }
+    box {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Sổ địa chỉ giao hàng", style = Bakery.type.title, modifier = Modifier.weight(1f))
+            Text(if (bare) "Địa chỉ đầu tiên tự điền khi đặt bánh" else "Sổ địa chỉ giao hàng", style = if (bare) Bakery.type.body else Bakery.type.title, modifier = Modifier.weight(1f))
             if (!adding) TextLink("+ Thêm", { adding = true })
         }
         if (list.isEmpty() && !adding)

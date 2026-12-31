@@ -66,8 +66,10 @@ import vn.nguyenbao.bakery.ui.components.TopNav
 import vn.nguyenbao.bakery.ui.theme.Bakery
 
 @Composable
-fun AccountScreen(onBack: (() -> Unit)?, onMessage: (String) -> Unit, onPromos: () -> Unit = {}, onPolicy: (String) -> Unit, contentPadding: PaddingValues? = null) {
+fun AccountScreen(onBack: (() -> Unit)?, onMessage: (String) -> Unit, onPromos: () -> Unit = {}, onPolicy: (String) -> Unit, contentPadding: PaddingValues? = null, onOrders: () -> Unit = {}, onPolicies: () -> Unit = {}) {
     val vm = appViewModel { AccountViewModel(it.auth, it.cart, it.orders) }
+    val who by vm.profile.collectAsStateWithLifecycle()
+    if (who?.isStaff != true && contentPadding != null) { CustomerAccount(vm, onMessage, onPromos, onPolicies, onOrders, contentPadding); return }
     val c = Bakery.colors
     Column(Modifier.fillMaxSize().background(c.background).imePadding()) {
         // Mở như một tab ở thanh dưới: lấy khoảng chừa từ Scaffold; mở riêng (quản trị cũ): tự chừa thanh hệ thống
@@ -143,19 +145,7 @@ fun AccountScreen(onBack: (() -> Unit)?, onMessage: (String) -> Unit, onPromos: 
             // Xoá tài khoản (yêu cầu của Google Play): hỏi lại trước khi xoá
             if (profile?.isGuest != true && profile?.isAdmin != true && profile?.isDemo != true)
                 TextLink("Xoá tài khoản", { confirmDelete = true }, Modifier.align(Alignment.CenterHorizontally))
-            if (vm.passwordOpen) AlertDialog(onDismissRequest = vm::closePassword, containerColor = c.surface,
-                title = { Text("Đổi mật khẩu", style = Bakery.type.h2) },
-                text = {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        BakeryTextField(vm.oldPassword, { vm.oldPassword = it }, label = "Mật khẩu hiện tại", password = true)
-                        BakeryTextField(vm.newPassword, { vm.newPassword = it }, label = "Mật khẩu mới (từ 6 ký tự)", password = true)
-                        BakeryTextField(vm.newPassword2, { vm.newPassword2 = it }, label = "Nhập lại mật khẩu mới", password = true,
-                            error = vm.passwordError.ifBlank { null })
-                    }
-                },
-                confirmButton = { TextButton({ vm.changePassword(onMessage) }, enabled = !vm.changing) {
-                    Text(if (vm.changing) "Đang đổi…" else "Đổi mật khẩu", color = c.primary, style = Bakery.type.label) } },
-                dismissButton = { TextButton(vm::closePassword) { Text("Hủy", color = c.text, style = Bakery.type.label) } })
+            PasswordDialog(vm, onMessage)
             if (confirmDelete) AlertDialog(onDismissRequest = { confirmDelete = false }, containerColor = c.surface,
                 title = { Text("Xoá tài khoản?", style = Bakery.type.h2) },
                 text = { Text("Hồ sơ, sổ địa chỉ, ví ưu đãi và lịch sử tư vấn sẽ bị xoá, không khôi phục được. Đơn đã đặt vẫn lưu ở tiệm cho sổ sách.",
@@ -165,6 +155,24 @@ fun AccountScreen(onBack: (() -> Unit)?, onMessage: (String) -> Unit, onPromos: 
                 dismissButton = { TextButton({ confirmDelete = false }) { Text("Giữ tài khoản", color = c.text, style = Bakery.type.label) } })
         }
     }
+}
+
+@Composable
+internal fun PasswordDialog(vm: AccountViewModel, onMessage: (String) -> Unit) {
+    val c = Bakery.colors
+    if (vm.passwordOpen) AlertDialog(onDismissRequest = vm::closePassword, containerColor = c.surface,
+        title = { Text("Đổi mật khẩu", style = Bakery.type.h2) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                BakeryTextField(vm.oldPassword, { vm.oldPassword = it }, label = "Mật khẩu hiện tại", password = true)
+                BakeryTextField(vm.newPassword, { vm.newPassword = it }, label = "Mật khẩu mới (từ 6 ký tự)", password = true)
+                BakeryTextField(vm.newPassword2, { vm.newPassword2 = it }, label = "Nhập lại mật khẩu mới", password = true,
+                    error = vm.passwordError.ifBlank { null })
+            }
+        },
+        confirmButton = { TextButton({ vm.changePassword(onMessage) }, enabled = !vm.changing) {
+            Text(if (vm.changing) "Đang đổi…" else "Đổi mật khẩu", color = c.primary, style = Bakery.type.label) } },
+        dismissButton = { TextButton(vm::closePassword) { Text("Hủy", color = c.text, style = Bakery.type.label) } })
 }
 
 /** Trang chính sách quyền riêng tư (Firebase Hosting) */
